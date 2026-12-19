@@ -1,11 +1,15 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#100d12"><title>CASE LAB GIFTS · Админ</title><link rel="stylesheet" href="/static/style.css?v=admin-stock-1"><script src="https://telegram.org/js/telegram-web-app.js?65"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#100d12"><title>CASE LAB GIFTS · Админ</title><link rel="stylesheet" href="/static/style.css?v=case-lab-2-0"><script src="https://telegram.org/js/telegram-web-app.js?65"></script></head>
 <body><main class="wrap">
-<header><div class="logo">CL</div><div><h1>CASE LAB GIFTS</h1><p>Панель администратора</p></div></header>
-<section class="cart-panel"><h2>Вход администратора</h2><p>Введите ADMIN_KEY из переменных окружения Render.</p><input id="key" type="password" placeholder="ADMIN_KEY" autocomplete="current-password"><button class="primary" id="load">Открыть панель</button><div id="error" role="status"></div></section>
-<section class="cart-panel"><h2>Статистика продаж</h2><div id="stats">Загрузите панель для просмотра статистики.</div></section>
-<section class="cart-panel"><h2>Заказы</h2><div class="admin-search"><input id="search" placeholder="Поиск: номер, имя или телефон"><select id="status"><option value="Активные" selected>Активные заказы (без отменённых)</option><option value="">Все статусы</option><option>Новый</option><option>Подтверждён</option><option>Готовится</option><option>Готов к выдаче</option><option>Передан клиенту</option><option>Отменён</option></select></div><button class="primary" id="refresh">Обновить заказы</button><div id="orders"></div></section>
+<header class="store-header"><div class="logo">CL</div><div class="store-brand"><h1>CASE LAB GIFTS</h1><p>Панель управления магазином</p></div><a class="header-account-link" href="/">← В магазин</a></header>
+<section class="admin-welcome"><span class="section-kicker">CONTROL CENTER / 2.0</span><h2>Управляй магазином.<br><em>Без лишних движений.</em></h2><p>Заказы, товары, клиенты и продажи собраны в одном месте.</p></section>
+<nav class="admin-bottom-nav" aria-label="Разделы панели">
+<a href="#admin-stats"><b>▥</b><small>ОБЗОР</small></a><a href="#admin-orders"><b>▤</b><small>ЗАКАЗЫ</small></a><a href="#admin-products"><b>▦</b><small>ТОВАРЫ</small></a><a href="#admin-promos"><b>％</b><small>СКИДКИ</small></a><a href="#admin-settings"><b>⚙</b><small>НАСТРОЙКИ</small></a>
+</nav>
+<section class="cart-panel admin-login"><h2>Вход администратора</h2><p>Введите ADMIN_KEY из переменных окружения Render.</p><input id="key" type="password" placeholder="ADMIN_KEY" autocomplete="current-password"><button class="primary" id="load">Открыть панель</button><div id="error" role="status"></div></section>
+<section class="cart-panel" id="admin-stats"><div class="section-head"><h2>Обзор магазина</h2><span>LIVE OVERVIEW</span></div><div id="stats">Загрузите панель для просмотра статистики.</div></section>
+<section class="cart-panel" id="admin-orders"><div class="section-head"><h2>Заказы</h2><span>ORDER CENTER</span></div><div class="admin-search"><input id="search" placeholder="Поиск: номер, имя или телефон"><select id="status"><option value="Активные" selected>Активные заказы (без отменённых)</option><option value="">Все статусы</option><option>Новый</option><option>Подтверждён</option><option>Готовится</option><option>Готов к выдаче</option><option>Передан клиенту</option><option>Отменён</option></select></div><button class="primary" id="refresh">Обновить заказы</button><div id="orders"></div></section>
 <section class="cart-panel">
   <div class="section-head"><h2>Каталог товаров</h2><span>УПРАВЛЕНИЕ</span></div>
   <div id="product-list">Откройте панель для загрузки товаров.</div>
@@ -51,5 +55,5 @@
   <button class="primary" id="save-delivery">Сохранить настройки доставки и скидок</button><p id="delivery-result" role="status"></p>
   <div class="payment-note"><b>Онлайн-оплата</b><p id="payment-status">Проверка настройки ЮKassa…</p><small>URL уведомлений для ЮKassa: <span id="payment-webhook-url"></span></small><p class="hint">Для включения нужны YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY в Render, затем настройте этот webhook в кабинете ЮKassa.</p></div>
 </section>
-<section class="cart-panel"><h2>Рассылка клиентам</h2><textarea id="broadcast-message" maxlength="3500" placeholder="Текст сообщения клиентам"></textarea><button class="primary" id="broadcast">Отправить подписчикам</button><p class="hint">Рассылка получает только пользователей, которые запустили бота и не отключили сообщения командой /unsubscribe.</p><div id="broadcast-result" role="status"></div></section>
+<section class="cart-panel" id="admin-broadcast"><h2>Рассылка клиентам</h2><textarea id="broadcast-message" maxlength="3500" placeholder="Текст сообщения клиентам"></textarea><button class="primary" id="broadcast">Отправить подписчикам</button><p class="hint">Рассылка получает только пользователей, которые запустили бота и не отключили сообщения командой /unsubscribe.</p><div id="broadcast-result" role="status"></div></section>
 </main><script src="/static/admin.js?v=admin-stock-1" defer></script></body></html>
