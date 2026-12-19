@@ -604,3 +604,19 @@ async def yookassa_webhook(request: Request):
         finally:
             await messenger.session.close()
     return {"ok": True}
+
+
+async def reserve_product_stock(lines):
+    async with _get_pool().acquire() as db:
+        async with db.transaction():
+            for product_id, quantity in lines:
+                row = await db.fetchrow("UPDATE products SET stock=stock-$2,updated_at=NOW() WHERE id=$1 AND active=TRUE AND stock >= $2 RETURNING id", str(product_id), int(quantity))
+                if not row:
+                    raise HTTPException(409, "Недостаточно товара на складе. Обновите каталог и измените количество.")
+    return True
+
+async def release_product_stock(lines):
+    async with _get_pool().acquire() as db:
+        async with db.transaction():
+            for product_id, quantity in lines:
+                await db.execute("UPDATE products SET stock=stock+$2,updated_at=NOW() WHERE id=$1", str(product_id), int(quantity))
