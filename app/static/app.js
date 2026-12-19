@@ -188,7 +188,6 @@ form.elements.fulfillment.addEventListener('change', () => {
   addressField.placeholder = needsAddress ? 'Полный адрес доставки (обязательно)' : 'Адрес или комментарий';
 });
 form.addEventListener('submit', submitOrder);
-form.querySelector('button[type="submit"]').addEventListener('click', submitOrder);
 
 window.addEventListener('error', () => {
   showNotice('Не удалось загрузить часть магазина. Закройте окно и откройте магазин заново через бота.', true);
