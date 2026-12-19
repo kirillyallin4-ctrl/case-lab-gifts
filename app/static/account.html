@@ -30,8 +30,15 @@
     <p id="account-greeting">Загружаем ваш профиль…</p>
   </section>
   <section class="cart-panel">
+    <h2>Данные профиля</h2>
+    <p>Имя: <b id="profile-name">Загрузка…</b></p>
+    <p>Telegram: <b id="profile-username">—</b></p>
+    <p>Telegram ID: <b id="profile-telegram-id">—</b></p>
+    <p>Телефон: <b id="profile-phone">—</b></p>
+  </section>
+  <section class="cart-panel">
     <div class="section-head"><h2>История заказов</h2><span id="orders-count">0 заказов</span></div>
-    <p class="hint">Здесь отображаются только заказы, оформленные с вашего Telegram-аккаунта. Статус обновляется при повторной загрузке.</p>
+    <p class="hint">Здесь отображаются только заказы, оформленные с вашего Telegram-аккаунта. Статус обновляется автоматически каждые 45 секунд или по кнопке обновления.</p>
     <div class="account-actions">
       <button class="primary" id="refresh-orders" type="button">Обновить заказы</button>
       <a class="add" href="/">Вернуться в магазин</a>

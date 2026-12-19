@@ -23,7 +23,7 @@ from aiogram.types import (
     MenuButtonWebApp,
 )
 
-from app.database import init_db, close_db, create_order, get_orders, set_status, get_customer_orders, get_order_stats, search_orders
+from app.database import init_db, close_db, create_order, get_orders, set_status, get_customer_orders, get_customer_profile, get_order_stats, search_orders
 from app.security import parse_and_validate_init_data
 from app.commerce import (
     router as commerce_router, init_commerce_db, get_active_products,
@@ -70,9 +70,9 @@ BOT_DESCRIPTION = (
 
 ORDER_STATUSES = {
     "confirm": "Подтверждён",
-    "working": "Выполняется",
-    "ready": "Готов",
-    "delivered": "Передан",
+    "working": "Готовится",
+    "ready": "Готов к выдаче",
+    "delivered": "Передан клиенту",
     "cancel": "Отменён",
 }
 
@@ -130,17 +130,17 @@ def order_status_keyboard(order_id: int) -> InlineKeyboardMarkup:
                     callback_data=f"ost:{order_id}:confirm",
                 ),
                 InlineKeyboardButton(
-                    text="🔧 В работе",
+                    text="🔧 Готовится",
                     callback_data=f"ost:{order_id}:working",
                 ),
             ],
             [
                 InlineKeyboardButton(
-                    text="🎁 Готов",
+                    text="🎁 Готов к выдаче",
                     callback_data=f"ost:{order_id}:ready",
                 ),
                 InlineKeyboardButton(
-                    text="📬 Передан",
+                    text="📬 Передан клиенту",
                     callback_data=f"ost:{order_id}:delivered",
                 ),
             ],
@@ -584,6 +584,23 @@ async def order_api(request: Request):
     }
 
 
+@app.get("/api/profile")
+async def customer_profile(request: Request):
+    init_data = request.headers.get("x-telegram-init-data", "")
+    auth = parse_and_validate_init_data(init_data, BOT_TOKEN)
+    if not auth:
+        raise HTTPException(403, "Откройте магазин через Telegram")
+    user = auth["user"]
+    stored = await get_customer_profile(user["id"])
+    return {
+        "telegram_id": user["id"],
+        "username": user.get("username"),
+        "first_name": user.get("first_name"),
+        "customer_name": stored.get("customer_name") or user.get("first_name"),
+        "phone": stored.get("phone") or "",
+    }
+
+
 @app.get("/api/orders/mine")
 async def customer_orders(request: Request):
     init_data = request.headers.get("x-telegram-init-data", "")
@@ -605,7 +622,7 @@ async def admin_orders(request: Request):
     require_admin(request)
     query = str(request.query_params.get("q", "")).strip()[:100]
     status = str(request.query_params.get("status", "")).strip() or None
-    if status and status not in {"Новый", "Подтверждён", "Выполняется", "Готов", "Передан", "Отменён"}:
+    if status and status not in {"Новый", "Подтверждён", "Готовится", "Готов к выдаче", "Передан клиенту", "Отменён"}:
         raise HTTPException(400, "Некорректный фильтр статуса")
     return {"orders": await search_orders(query, status, 100)}
 
@@ -642,7 +659,7 @@ async def admin_update(order_id: int, request: Request):
     require_admin(request)
     payload = await request.json()
     status = str(payload.get("status", ""))
-    if status not in {"Новый", "Подтверждён", "Выполняется", "Готов", "Передан", "Отменён"}:
+    if status not in {"Новый", "Подтверждён", "Готовится", "Готов к выдаче", "Передан клиенту", "Отменён"}:
         raise HTTPException(400, "Некорректный статус")
     updated = await set_status(order_id, status)
     if not updated:

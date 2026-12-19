@@ -182,3 +182,17 @@ async def release_bot_polling_lock(connection):
         )
     finally:
         await connection.close()
+
+
+async def get_customer_profile(telegram_user_id):
+    """Return the latest customer-entered contact details for the authenticated Telegram user."""
+    async with _get_pool().acquire() as db:
+        row = await db.fetchrow(
+            """SELECT customer_name, phone
+               FROM orders
+               WHERE telegram_user_id=$1
+               ORDER BY created_at DESC, id DESC
+               LIMIT 1""",
+            int(telegram_user_id),
+        )
+    return dict(row) if row else {}

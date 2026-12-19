@@ -14,10 +14,16 @@ async function getInitData(timeoutMs=5000){
   return '';
 }
 function statusClass(status){
-  if(status==='Готов'||status==='Передан')return 'status-done';
+  if(status==='Готов к выдаче'||status==='Передан клиенту')return 'status-done';
   if(status==='Отменён')return 'status-cancel';
   if(status==='Новый')return 'status-new';
   return '';
+}
+function renderProfile(profile){
+  byId('profile-name').textContent=profile.customer_name||profile.first_name||'—';
+  byId('profile-username').textContent=profile.username?'@'+profile.username:'—';
+  byId('profile-telegram-id').textContent=profile.telegram_id?String(profile.telegram_id):'—';
+  byId('profile-phone').textContent=profile.phone||'Появится после первого заказа';
 }
 function renderOrders(orders){
   const root=byId('account-orders');root.replaceChildren();
@@ -54,9 +60,18 @@ async function loadOrders(){
     }else{
       byId('account-greeting').textContent='История заказов, оформленных через ваш Telegram-аккаунт.';
     }
-    const response=await fetch('/api/orders/mine',{cache:'no-store',headers:{'X-Telegram-Init-Data':initData}});
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(data.detail||'Не удалось загрузить заказы. Попробуйте обновить страницу.');
+    const headers={'X-Telegram-Init-Data':initData};
+    const [profileResponse,ordersResponse]=await Promise.all([
+      fetch('/api/profile',{cache:'no-store',headers}),
+      fetch('/api/orders/mine',{cache:'no-store',headers})
+    ]);
+    const [profile,data]=await Promise.all([
+      profileResponse.json().catch(()=>({})),
+      ordersResponse.json().catch(()=>({}))
+    ]);
+    if(!profileResponse.ok)throw new Error(profile.detail||'Не удалось загрузить профиль.');
+    if(!ordersResponse.ok)throw new Error(data.detail||'Не удалось загрузить заказы. Попробуйте обновить страницу.');
+    renderProfile(profile);
     renderOrders(Array.isArray(data.orders)?data.orders:[]);
   }catch(error){
     root.replaceChildren();const message=document.createElement('div');message.className='account-error';message.textContent=error.message||'Ошибка загрузки личного кабинета.';root.append(message);

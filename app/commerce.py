@@ -13,7 +13,7 @@ from app.database import _get_pool
 from app.security import parse_and_validate_init_data
 
 router = APIRouter()
-STATUSES = {"Новый", "Подтверждён", "Выполняется", "Готов", "Передан", "Отменён"}
+STATUSES = {"Новый", "Подтверждён", "Готовится", "Готов к выдаче", "Передан клиенту", "Отменён"}
 
 
 def require_admin(request: Request):
@@ -97,6 +97,10 @@ async def init_commerce_db():
         await db.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'pending'")
         await db.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_id TEXT")
         await db.execute("UPDATE orders SET subtotal=total WHERE subtotal=0 AND discount=0 AND delivery_fee=0")
+        # Preserve existing orders while aligning legacy status labels with the customer-facing workflow.
+        await db.execute("UPDATE orders SET status='Готовится' WHERE status='Выполняется'")
+        await db.execute("UPDATE orders SET status='Готов к выдаче' WHERE status='Готов'")
+        await db.execute("UPDATE orders SET status='Передан клиенту' WHERE status='Передан'")
         await db.execute("CREATE INDEX IF NOT EXISTS products_active_idx ON products(active, title)")
         await db.execute("CREATE INDEX IF NOT EXISTS customers_subscribed_idx ON customers(subscribed)")
         defaults = [
@@ -168,7 +172,7 @@ async def get_loyalty_status(user_id):
     config = await get_store_config()
     async with _get_pool().acquire() as db:
         completed_orders = await db.fetchval(
-            "SELECT COUNT(*) FROM orders WHERE telegram_user_id=$1 AND status='Готов'",
+            "SELECT COUNT(*) FROM orders WHERE telegram_user_id=$1 AND status='Передан клиенту'",
             int(user_id),
         )
     completed_orders = int(completed_orders or 0)
