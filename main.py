@@ -346,10 +346,13 @@ async def order_api(request: Request):
         raise HTTPException(400, "Некорректный запрос")
     if not BOT_TOKEN:
         raise HTTPException(503, "Telegram-бот временно не настроен")
-    if not validate_init_data(
-        request.headers.get("x-telegram-init-data", ""), BOT_TOKEN
-    ):
-        raise HTTPException(403, "Откройте магазин через Telegram")
+    init_data = request.headers.get("x-telegram-init-data", "")
+    if not init_data:
+        logger.warning("Order rejected: Telegram initData is missing.")
+        raise HTTPException(403, "Откройте магазин через кнопку в Telegram")
+    if not validate_init_data(init_data, BOT_TOKEN):
+        logger.warning("Order rejected: Telegram initData signature is invalid.")
+        raise HTTPException(403, "Не удалось подтвердить Telegram. Закройте и заново откройте магазин через бота.")
 
     name = str(data.get("name", "")).strip()[:100]
     phone = str(data.get("phone", "")).strip()[:40]
