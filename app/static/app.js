@@ -131,10 +131,14 @@ async function loadStore() {
     if(!catalog.ok || !config.ok) throw new Error('Сервер магазина временно недоступен');
     const productData=await catalog.json(); settings=await config.json();
     products=Array.isArray(productData.products)?productData.products:[];
-    await loadLoyalty();
-    renderProducts(); renderCart();
+    // Показываем каталог сразу: загрузка персональной скидки не должна
+    // задерживать отображение товаров, если Telegram долго отдаёт initData.
+    renderProducts();
+    renderCart();
     byId('support-link').href=settings.support_url;
     byId('support-link').textContent='Связаться с продавцом';
+    // Персональные данные загружаются в фоне и обновляют только расчёт корзины.
+    loadLoyalty().then(renderCart);
   } catch(error) { showNotice(error.message||'Не удалось загрузить каталог. Обновите страницу.',true); }
 }
 byId('products').addEventListener('click',event=>{
