@@ -127,3 +127,10 @@ textarea{min-height:82px}
 #admin-settings .inline-label{display:flex}
 #admin-settings .primary,#admin-broadcast .primary,#admin-products .primary,#admin-promos .primary{width:100%}
 @media(max-width:390px){.admin-bottom-nav{gap:4px;padding:5px}.admin-bottom-nav a{min-height:52px}.admin-bottom-nav a small{font-size:7px;letter-spacing:.2px}.admin-welcome{padding:20px 17px}}
+
+
+/* Five equally sized customer shortcuts: catalog, cart, favorites, account, help */
+.store-bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.store-bottom-nav a{min-height:62px;padding:4px 2px}
+.store-bottom-nav small{font-size:8px;letter-spacing:.25px}
+@media(max-width:390px){.store-bottom-nav{gap:3px;padding-left:5px;padding-right:5px}.store-bottom-nav a{min-height:56px}.store-bottom-nav small{font-size:7px;letter-spacing:0}}
