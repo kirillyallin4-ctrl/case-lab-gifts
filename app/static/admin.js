@@ -36,8 +36,23 @@ function createOrderCard(order){
   const address=field('Адрес',order.address||'','textarea');
   const total=field('Сумма, ₽',order.total,'number');total.min='0';
   const status=document.createElement('select');ADMIN_STATUSES.forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;o.selected=v===order.status;status.append(o);});
-  const payment=document.createElement('p');payment.textContent='Оплата: '+(order.payment_status==='paid'?'получена':(order.payment_status||'по договорённости'));
+  const payment=document.createElement('p');payment.textContent='Оплата: '+(order.payment_status==='paid'?'получена':(order.payment_status==='awaiting_confirmation'?'клиент сообщил об оплате':'ожидается'));
   const actions=document.createElement('div');actions.className='admin-actions';
+  if(order.payment_method==='manual' && order.payment_status!=='paid'){
+    const confirmPayment=document.createElement('button');confirmPayment.className='primary';confirmPayment.textContent='Подтвердить оплату';
+    confirmPayment.addEventListener('click',async()=>{
+      confirmPayment.disabled=true;
+      try{await api('/api/admin/orders/'+order.id+'/payment',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({paid:true})});await loadDashboard();}
+      catch(e){window.alert(e.message);confirmPayment.disabled=false;}
+    });
+    const rejectPayment=document.createElement('button');rejectPayment.className='add';rejectPayment.textContent='Не поступила';
+    rejectPayment.addEventListener('click',async()=>{
+      rejectPayment.disabled=true;
+      try{await api('/api/admin/orders/'+order.id+'/payment',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({paid:false})});await loadDashboard();}
+      catch(e){window.alert(e.message);rejectPayment.disabled=false;}
+    });
+    actions.append(confirmPayment,rejectPayment);
+  }
   const save=document.createElement('button');save.className='primary';save.textContent='Сохранить изменения';
   save.addEventListener('click',async()=>{
     save.disabled=true;
@@ -168,6 +183,9 @@ async function loadDelivery(){
   byId('delivery-enabled').checked=d.delivery_enabled;
   byId('loyalty-percent').value=d.loyalty_discount_percent||0;
   byId('loyalty-min-orders').value=d.loyalty_min_orders||3;
+  byId('payment-phone').value=d.payment_phone||'';
+  byId('payment-bank').value=d.payment_bank||'';
+  byId('payment-card').value=d.payment_card||'';
   byId('payment-status').textContent=d.online_payment_enabled?'ЮKassa настроена. Не забудьте добавить URL webhook в кабинете ЮKassa.':'ЮKassa не подключена. Добавьте YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY в переменные Render.';
   byId('payment-webhook-url').textContent=location.origin+'/api/payments/yookassa/webhook';
 }
@@ -175,9 +193,10 @@ byId('save-delivery').addEventListener('click',async()=>{
   try{
     await api('/api/admin/store/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       delivery_fee:Number(byId('delivery-fee').value||0),free_delivery_threshold:Number(byId('free-delivery-threshold').value||0),delivery_enabled:byId('delivery-enabled').checked,
-      loyalty_discount_percent:Number(byId('loyalty-percent').value||0),loyalty_min_orders:Number(byId('loyalty-min-orders').value||3)
+      loyalty_discount_percent:Number(byId('loyalty-percent').value||0),loyalty_min_orders:Number(byId('loyalty-min-orders').value||3),
+      payment_phone:byId('payment-phone').value.trim(),payment_bank:byId('payment-bank').value.trim(),payment_card:byId('payment-card').value.replace(/\D/g,'')
     })});
-    message('delivery-result','Настройки доставки сохранены.');
+    message('delivery-result','Настройки доставки и реквизиты оплаты сохранены.');
   }catch(e){message('delivery-result',e.message,true);}
 });
 async function loadDashboard(){
