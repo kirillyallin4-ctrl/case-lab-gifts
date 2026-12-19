@@ -1,18 +1,55 @@
 import os
-import aiosqlite
-DB_PATH=os.getenv('DB_PATH','/data/case_lab_gifts.db')
+import asyncpg
+
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+_pool = None
+
 async def init_db():
- os.makedirs(os.path.dirname(DB_PATH) or '.',exist_ok=True)
- async with aiosqlite.connect(DB_PATH) as db:
-  await db.execute("CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, phone TEXT NOT NULL, items TEXT NOT NULL, total INTEGER NOT NULL, fulfillment TEXT NOT NULL, address TEXT, status TEXT NOT NULL DEFAULT 'Новый', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
-  await db.commit()
-async def create_order(name,phone,items,total,fulfillment,address):
- async with aiosqlite.connect(DB_PATH) as db:
-  cur=await db.execute('INSERT INTO orders(customer_name,phone,items,total,fulfillment,address) VALUES(?,?,?,?,?,?)',(name,phone,items,total,fulfillment,address)); await db.commit(); oid=cur.lastrowid
- return {'id':oid,'customer_name':name,'phone':phone,'items':items,'total':total,'fulfillment':fulfillment,'address':address,'status':'Новый'}
+    global _pool
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is required. Configure a PostgreSQL connection string.")
+    _pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=5, command_timeout=30)
+    async with _pool.acquire() as db:
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS orders (
+                id BIGSERIAL PRIMARY KEY,
+                customer_name TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                items TEXT NOT NULL,
+                total INTEGER NOT NULL,
+                fulfillment TEXT NOT NULL,
+                address TEXT,
+                status TEXT NOT NULL DEFAULT 'Новый',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+
+async def close_db():
+    global _pool
+    if _pool is not None:
+        await _pool.close()
+        _pool = None
+
+def _get_pool():
+    if _pool is None:
+        raise RuntimeError("Database pool is not initialized")
+    return _pool
+
+async def create_order(name, phone, items, total, fulfillment, address):
+    async with _get_pool().acquire() as db:
+        row = await db.fetchrow(
+            """INSERT INTO orders(customer_name, phone, items, total, fulfillment, address)
+               VALUES($1,$2,$3,$4,$5,$6)
+               RETURNING id, customer_name, phone, items, total, fulfillment, address, status, created_at""",
+            name, phone, items, total, fulfillment, address
+        )
+    return dict(row)
+
 async def get_orders(limit=100):
- async with aiosqlite.connect(DB_PATH) as db:
-  db.row_factory=aiosqlite.Row; cur=await db.execute('SELECT * FROM orders ORDER BY id DESC LIMIT ?', (limit,)); return [dict(x) for x in await cur.fetchall()]
-async def set_status(order_id,status):
- async with aiosqlite.connect(DB_PATH) as db:
-  await db.execute('UPDATE orders SET status=? WHERE id=?',(status,order_id)); await db.commit()
+    async with _get_pool().acquire() as db:
+        rows = await db.fetch("SELECT * FROM orders ORDER BY id DESC LIMIT $1", limit)
+    return [dict(row) for row in rows]
+
+async def set_status(order_id, status):
+    async with _get_pool().acquire() as db:
+        await db.execute("UPDATE orders SET status=$1 WHERE id=$2", status, order_id)
