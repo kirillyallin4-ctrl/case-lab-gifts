@@ -1,76 +1,102 @@
-import asyncio
-import logging
-import os
+import os, asyncio
 from contextlib import asynccontextmanager
-
-from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from aiogram import Bot, Dispatcher
 from aiogram.filters import CommandStart, Command
-from aiogram.types import Message, WebAppInfo
-from aiogram.utils.keyboard import InlineKeyboardBuilder
+from aiogram.types import Message, WebAppInfo, InlineKeyboardMarkup, InlineKeyboardButton
+from app.database import init_db, create_order, get_orders, set_status
+from app.security import validate_init_data
 
-from app.api import router
-from app.database import init_db
-
-load_dotenv()
-logging.basicConfig(level=logging.INFO)
-
-TOKEN = os.getenv("BOT_TOKEN", "").strip()
-WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
-SHOP_NAME = os.getenv("SHOP_NAME", "CASE LAB GIFTS")
-ADMIN_IDS = {int(x.strip()) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
-
-bot = Bot(TOKEN) if TOKEN else None
-dp = Dispatcher()
+BOT_TOKEN=os.getenv("BOT_TOKEN","").strip()
+ADMIN_IDS={int(x) for x in os.getenv("ADMIN_IDS","").replace(" ","").split(",") if x.isdigit()}
+WEBAPP_URL=os.getenv("WEBAPP_URL","").rstrip("/")
+bot=Bot(BOT_TOKEN) if BOT_TOKEN else None
+dp=Dispatcher()
 
 @dp.message(CommandStart())
-async def start(message: Message):
-    if WEBAPP_URL and WEBAPP_URL.startswith("https://"):
-        kb = InlineKeyboardBuilder()
-        kb.button(text="Открыть магазин", web_app=WebAppInfo(url=WEBAPP_URL))
-        await message.answer(f"Добро пожаловать в {SHOP_NAME}!\nВыбирайте аксессуары, добавляйте их в корзину и оформляйте заказ.", reply_markup=kb.as_markup())
+async def start(message:Message):
+    text="🎁 Добро пожаловать в CASE LAB GIFTS!\n\nПодарки, которые запоминаются. Выбирай товары в каталоге и оформляй заказ."
+    if WEBAPP_URL.startswith("https://"):
+        kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Открыть магазин",web_app=WebAppInfo(url=WEBAPP_URL))]])
+        await message.answer(text,reply_markup=kb)
     else:
-        await message.answer(f"Добро пожаловать в {SHOP_NAME}!\n\nМагазин ещё настраивается. Администратор должен указать публичный HTTPS-адрес Mini App в WEBAPP_URL.")
-
-@dp.message(Command("orders"))
-async def orders_command(message: Message):
-    if message.from_user.id not in ADMIN_IDS:
-        return
-    from app.database import get_recent_orders
-    orders = get_recent_orders(15)
-    if not orders:
-        await message.answer("Заказов пока нет.")
-        return
-    chunks = [f'№{o["id"]} · {o["status"]}\n{o["customer_name"]} · {o["phone"]}\n{o["total"]} ₽ · {o["created_at"]}' for o in orders]
-    await message.answer("\n\n".join(chunks))
+        await message.answer(text+"\n\nМагазин ещё настраивается.")
 
 @dp.message(Command("help"))
-async def help_command(message: Message):
-    await message.answer("Команды:\n/start — открыть магазин\n/help — помощь\n/orders — последние заказы (только администратор)")
+async def help_cmd(message:Message):
+    await message.answer("Команды: /start — магазин; /help — помощь; /admin — последние заказы (администратор).")
+
+@dp.message(Command("admin"))
+async def admin(message:Message):
+    if message.from_user.id not in ADMIN_IDS:
+        return await message.answer("Доступ запрещён.")
+    orders=await get_orders(20)
+    if not orders:
+        return await message.answer("Пока заказов нет.")
+    for o in orders:
+        await message.answer(f"Заказ #{o['id']}\n{o['customer_name']} · {o['phone']}\n{o['items']}\nСумма: {o['total']} ₽\nПолучение: {o['fulfillment']}\nАдрес: {o['address'] or '—'}\nСтатус: {o['status']}")
+
+async def notify_admins(o):
+    if not bot: return
+    msg=f"🛍 Новый заказ #{o['id']}\nИмя: {o['customer_name']}\nТелефон: {o['phone']}\nТовары: {o['items']}\nСумма: {o['total']} ₽\nПолучение: {o['fulfillment']}\nАдрес: {o['address'] or '—'}"
+    for uid in ADMIN_IDS:
+        try: await bot.send_message(uid,msg)
+        except Exception: pass
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    init_db()
-    task = asyncio.create_task(dp.start_polling(bot)) if bot else None
-    if not bot:
-        logging.warning("BOT_TOKEN не задан: веб-магазин запустится, но Telegram-бот работать не будет.")
+async def lifespan(app:FastAPI):
+    await init_db()
+    task=asyncio.create_task(dp.start_polling(bot)) if bot else None
     yield
     if task:
-        await dp.stop_polling()
         task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-    if bot:
-        await bot.session.close()
+        try: await task
+        except asyncio.CancelledError: pass
+    if bot: await bot.session.close()
 
-app = FastAPI(title=SHOP_NAME, lifespan=lifespan)
-app.include_router(router, prefix="/api")
-app.mount("/", StaticFiles(directory="app/static", html=True), name="static")
+app=FastAPI(title="CASE LAB GIFTS",lifespan=lifespan)
+app.mount("/static",StaticFiles(directory="app/static"),name="static")
 
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=int(os.getenv("PORT", "8000")))
+@app.get("/")
+async def home(): return FileResponse("app/static/index.html")
+@app.get("/admin")
+async def admin_page(): return FileResponse("app/static/admin.html")
+@app.get("/health")
+async def health(): return {"status":"ok","bot_configured":bool(BOT_TOKEN),"webapp_configured":bool(WEBAPP_URL)}
+
+@app.post("/api/orders")
+async def order_api(request:Request):
+    data=await request.json()
+    if not isinstance(data,dict): raise HTTPException(400,"Некорректный запрос")
+    if BOT_TOKEN and not validate_init_data(request.headers.get("x-telegram-init-data",""),BOT_TOKEN):
+        raise HTTPException(403,"Откройте магазин через Telegram")
+    name=str(data.get("name","")).strip()[:100]
+    phone=str(data.get("phone","")).strip()[:40]
+    items=data.get("items",[])
+    if not name or not phone or not isinstance(items,list) or not items: raise HTTPException(400,"Заполните имя, телефон и корзину")
+    allowed={"Подарочный набор (чехол + брелок)":1500,"Чехол для AirPods":1200,"Чехол на iPhone":1000,"Набор наклеек":1000}
+    clean=[]; total=0
+    for item in items:
+        title=str(item.get("title",""))
+        try: qty=max(1,min(20,int(item.get("quantity",1))))
+        except (ValueError,TypeError): raise HTTPException(400,"Некорректное количество")
+        if title not in allowed: raise HTTPException(400,"Неизвестный товар")
+        total+=allowed[title]*qty; clean.append(f"{title} × {qty}")
+    order=await create_order(name,phone,", ".join(clean),total,str(data.get("fulfillment","Самовывоз"))[:40],str(data.get("address","")).strip()[:500])
+    await notify_admins(order)
+    return {"ok":True,"order_id":order["id"],"total":total,"message":"Заказ принят. Администратор свяжется с вами для подтверждения и оплаты."}
+
+@app.get("/api/admin/orders")
+async def admin_orders(request:Request):
+    if not os.getenv("ADMIN_KEY") or request.headers.get("x-admin-key","")!=os.getenv("ADMIN_KEY"): raise HTTPException(401,"Нет доступа")
+    return {"orders":await get_orders(100)}
+
+@app.patch("/api/admin/orders/{order_id}")
+async def admin_update(order_id:int,request:Request):
+    if not os.getenv("ADMIN_KEY") or request.headers.get("x-admin-key","")!=os.getenv("ADMIN_KEY"): raise HTTPException(401,"Нет доступа")
+    status=str((await request.json()).get("status",""))
+    if status not in {"Новый","Подтверждён","Выполняется","Готов","Отменён"}: raise HTTPException(400,"Некорректный статус")
+    await set_status(order_id,status)
+    return {"ok":True}
