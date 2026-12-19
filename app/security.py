@@ -21,7 +21,7 @@ def parse_and_validate_init_data(init_data: str, bot_token: str, max_age_seconds
         if not received_hash:
             return None
         data_check_string = "\n".join(f"{key}={value}" for key, value in sorted(data.items()))
-        secret_key = hmac.new(bot_token.encode("utf-8"), b"WebAppData", hashlib.sha256).digest()
+        secret_key = hmac.new(b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256).digest()
         calculated_hash = hmac.new(secret_key, data_check_string.encode("utf-8"), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(calculated_hash, received_hash):
             return None
