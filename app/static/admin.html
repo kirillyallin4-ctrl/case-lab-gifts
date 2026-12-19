@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#100d12"><title>CASE LAB GIFTS · Админ</title><link rel="stylesheet" href="/static/style.css?v=admin-manual-payment-1"><script src="https://telegram.org/js/telegram-web-app.js?65"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#100d12"><title>CASE LAB GIFTS · Админ</title><link rel="stylesheet" href="/static/style.css?v=admin-stock-1"><script src="https://telegram.org/js/telegram-web-app.js?65"></script></head>
 <body><main class="wrap">
 <header><div class="logo">CL</div><div><h1>CASE LAB GIFTS</h1><p>Панель администратора</p></div></header>
 <section class="cart-panel"><h2>Вход администратора</h2><p>Введите ADMIN_KEY из переменных окружения Render.</p><input id="key" type="password" placeholder="ADMIN_KEY" autocomplete="current-password"><button class="primary" id="load">Открыть панель</button><div id="error" role="status"></div></section>
@@ -15,6 +15,7 @@
     <textarea id="product-description" placeholder="Краткое описание" maxlength="1000"></textarea>
     <textarea id="product-details" placeholder="Характеристики и комплектация" maxlength="1500"></textarea>
     <input id="product-price" type="number" min="1" max="1000000" placeholder="Цена, ₽" required>
+    <label>Остаток на складе<input id="product-stock" type="number" min="0" max="100000" value="9999" required></label>
     <label>Фотографии товара (до 6 шт.)<input id="product-images" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
     <div id="image-previews" class="image-previews"></div><small id="image-count">Фотографий: 0 / 6</small>
     <label class="inline-label"><input id="product-active" type="checkbox" checked> Показывать в магазине</label>
@@ -51,4 +52,4 @@
   <div class="payment-note"><b>Онлайн-оплата</b><p id="payment-status">Проверка настройки ЮKassa…</p><small>URL уведомлений для ЮKassa: <span id="payment-webhook-url"></span></small><p class="hint">Для включения нужны YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY в Render, затем настройте этот webhook в кабинете ЮKassa.</p></div>
 </section>
 <section class="cart-panel"><h2>Рассылка клиентам</h2><textarea id="broadcast-message" maxlength="3500" placeholder="Текст сообщения клиентам"></textarea><button class="primary" id="broadcast">Отправить подписчикам</button><p class="hint">Рассылка получает только пользователей, которые запустили бота и не отключили сообщения командой /unsubscribe.</p><div id="broadcast-result" role="status"></div></section>
-</main><script src="/static/admin.js?v=manual-payment-1" defer></script></body></html>
+</main><script src="/static/admin.js?v=admin-stock-1" defer></script></body></html>
