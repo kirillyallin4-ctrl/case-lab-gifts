@@ -100,6 +100,7 @@ async def init_commerce_db():
                 last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         """)
+        await db.execute("ALTER TABLE products ADD COLUMN IF NOT EXISTS stock INTEGER NOT NULL DEFAULT 9999")
         await db.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS subtotal INTEGER NOT NULL DEFAULT 0")
         await db.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount INTEGER NOT NULL DEFAULT 0")
         await db.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_fee INTEGER NOT NULL DEFAULT 0")
@@ -145,7 +146,7 @@ async def init_commerce_db():
 async def get_active_products():
     async with _get_pool().acquire() as db:
         rows = await db.fetch(
-            "SELECT id,title,description,details,price,images,active FROM products WHERE active=TRUE ORDER BY title"
+            "SELECT id,title,description,details,price,images,active,stock FROM products WHERE active=TRUE ORDER BY title"
         )
     return [serialize_product(row) for row in rows]
 
@@ -352,17 +353,21 @@ async def save_product(request: Request):
     if price < 1 or price > 1_000_000:
         raise HTTPException(400, "Цена должна быть от 1 до 1 000 000 ₽")
     images = _validate_images(data.get("images", []))
+    try:
+        stock = max(0, min(100000, int(data.get("stock", 9999))))
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Остаток должен быть числом от 0 до 100 000")
     product_id = str(data.get("id") or uuid.uuid4().hex)
     active = bool(data.get("active", True))
     async with _get_pool().acquire() as db:
         row = await db.fetchrow("""
-            INSERT INTO products(id,title,description,details,price,images,active,updated_at)
-            VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,NOW())
+            INSERT INTO products(id,title,description,details,price,images,active,stock,updated_at)
+            VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,NOW())
             ON CONFLICT(id) DO UPDATE SET
                 title=EXCLUDED.title,description=EXCLUDED.description,details=EXCLUDED.details,
-                price=EXCLUDED.price,images=EXCLUDED.images,active=EXCLUDED.active,updated_at=NOW()
+                price=EXCLUDED.price,images=EXCLUDED.images,active=EXCLUDED.active,stock=EXCLUDED.stock,updated_at=NOW()
             RETURNING *
-        """, product_id, title, description, details, price, json.dumps(images), active)
+        """, product_id, title, description, details, price, json.dumps(images), active, stock)
     return {"ok": True, "product": serialize_product(row)}
 
 
