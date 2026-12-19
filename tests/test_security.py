@@ -17,7 +17,7 @@ def signed_data(auth_date=None, user_id=12345):
         "query_id": "test-query",
     }
     check = "\n".join(f"{key}={value}" for key, value in sorted(data.items()))
-    secret = hmac.new(TOKEN.encode(), b"WebAppData", hashlib.sha256).digest()
+    secret = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
     data["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
     return urlencode(data)
 
@@ -45,7 +45,7 @@ class TelegramInitDataTests(unittest.TestCase):
     def test_missing_user_is_rejected(self):
         data = {"auth_date": str(int(time.time()))}
         check = "\n".join(f"{key}={value}" for key, value in sorted(data.items()))
-        secret = hmac.new(TOKEN.encode(), b"WebAppData", hashlib.sha256).digest()
+        secret = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
         data["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
         self.assertIsNone(parse_and_validate_init_data(urlencode(data), TOKEN))
 
