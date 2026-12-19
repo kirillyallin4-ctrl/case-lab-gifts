@@ -926,8 +926,41 @@ async def order_api(request: Request):
         "loyalty_discount": loyalty_discount,
         "delivery_fee": order.get("delivery_fee", delivery_fee),
         "payment_url": payment_url,
-        "message": "Заказ принят. Администратор свяжется с вами для подтверждения и оплаты." if not payment_url else "Перенаправляем на безопасную страницу оплаты.",
+        "payment_details": {
+            "phone": config.get("payment_phone", ""),
+            "bank": config.get("payment_bank", ""),
+            "card": config.get("payment_card", ""),
+        } if payment_method == "manual" else None,
+        "message": "Заказ принят. Переведите оплату по реквизитам ниже. После перевода нажмите «Я оплатил»." if not payment_url else "Перенаправляем на безопасную страницу оплаты.",
     }
+
+
+@app.post("/api/orders/{order_id}/payment-notice")
+async def customer_payment_notice(order_id: int, request: Request):
+    init_data = request.headers.get("x-telegram-init-data", "")
+    auth = parse_and_validate_init_data(init_data, BOT_TOKEN)
+    if not auth:
+        raise HTTPException(403, "Откройте магазин через Telegram")
+    async with _get_pool().acquire() as db:
+        order = await db.fetchrow(
+            """UPDATE orders SET payment_status='awaiting_confirmation'
+               WHERE id=$1 AND telegram_user_id=$2 AND payment_method='manual'
+                 AND payment_status <> 'paid'
+               RETURNING id,total,telegram_user_id""",
+            order_id, auth["user"]["id"],
+        )
+    if not order:
+        raise HTTPException(404, "Заказ не найден или уже оплачен")
+    if bot:
+        for admin_id in ADMIN_IDS:
+            try:
+                await bot.send_message(
+                    admin_id,
+                    f"💸 Клиент сообщил об оплате заказа #{order_id} на сумму {order['total']} ₽. Проверь поступление и подтверди оплату в админ-панели.",
+                )
+            except Exception:
+                logger.exception("Could not notify admin %s about payment notice for order %s", admin_id, order_id)
+    return {"ok": True, "payment_status": "awaiting_confirmation"}
 
 
 @app.get("/api/profile")
@@ -1006,6 +1039,33 @@ async def admin_broadcast(request: Request):
             failed += 1
             logger.exception("Broadcast failed for customer %s", user_id)
     return {"ok": True, "sent": sent, "failed": failed}
+
+
+@app.patch("/api/admin/orders/{order_id}/payment")
+async def admin_update_payment(order_id: int, request: Request):
+    require_admin(request)
+    payload = await request.json()
+    paid = payload.get("paid") is True
+    new_status = "paid" if paid else "pending"
+    async with _get_pool().acquire() as db:
+        order = await db.fetchrow(
+            """UPDATE orders SET payment_status=$1
+               WHERE id=$2 AND payment_method='manual'
+               RETURNING id,total,telegram_user_id""",
+            new_status, order_id,
+        )
+    if not order:
+        raise HTTPException(404, "Заказ не найден или не использует ручную оплату")
+    if order["telegram_user_id"] and bot:
+        try:
+            await bot.send_message(
+                order["telegram_user_id"],
+                (f"✅ Оплата заказа #{order_id} на сумму {order['total']} ₽ подтверждена. Спасибо!" if paid
+                 else f"⚠️ Оплата заказа #{order_id} пока не подтверждена. Проверьте перевод и свяжитесь с продавцом."),
+            )
+        except Exception:
+            logger.exception("Could not notify customer about payment status for order %s", order_id)
+    return {"ok": True, "payment_status": new_status}
 
 
 @app.patch("/api/admin/orders/{order_id}")
