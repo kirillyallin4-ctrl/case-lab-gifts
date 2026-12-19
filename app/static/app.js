@@ -276,3 +276,14 @@ window.addEventListener('unhandledrejection',event=>{
   showNotice('Не удалось выполнить действие. Проверьте соединение и повторите.',true);
 });
 loadStore();
+
+(async()=>{
+  const entry=byId('admin-entry');
+  if(!entry)return;
+  const initData=await telegramInitData(5000);
+  if(!initData)return;
+  try{
+    const response=await fetch('/api/admin/stats',{cache:'no-store',headers:{'X-Telegram-Init-Data':initData}});
+    if(response.ok)entry.hidden=false;
+  }catch(error){console.warn('Admin entry unavailable',error);}
+})();
