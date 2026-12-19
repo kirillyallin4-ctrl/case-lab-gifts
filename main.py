@@ -85,14 +85,22 @@ def main_menu(user_id: int) -> ReplyKeyboardMarkup:
     # be opened from an inline WebApp button or the bot menu button so Telegram
     # supplies the signed initData required by checkout and the customer account.
     rows = [
-        [KeyboardButton(text="🛍 Открыть магазин")],
-        [KeyboardButton(text="👤 Личный кабинет")],
-        [KeyboardButton(text="📩 Связаться с продавцом")],
-        [KeyboardButton(text="ℹ️ Помощь")],
+        [
+            KeyboardButton(text="🛍 Открыть магазин"),
+            KeyboardButton(text="👤 Личный кабинет"),
+        ],
     ]
     if user_id in ADMIN_IDS:
-        rows.append([KeyboardButton(text="📦 Заказы")])
-        rows.append([KeyboardButton(text="🛠 Админ-панель")])
+        rows.append([
+            KeyboardButton(text="🛠 Админ-панель"),
+            KeyboardButton(text="📦 Заказы"),
+        ])
+    rows.extend([
+        [
+            KeyboardButton(text="📩 Связаться с продавцом"),
+            KeyboardButton(text="ℹ️ Помощь"),
+        ],
+    ])
 
     return ReplyKeyboardMarkup(
         keyboard=rows,
@@ -910,7 +918,7 @@ async def admin_orders(request: Request):
     require_admin(request)
     query = str(request.query_params.get("q", "")).strip()[:100]
     status = str(request.query_params.get("status", "")).strip() or None
-    if status and status not in {"Новый", "Подтверждён", "Готовится", "Готов к выдаче", "Передан клиенту", "Отменён"}:
+    if status and status not in {"Активные", "Новый", "Подтверждён", "Готовится", "Готов к выдаче", "Передан клиенту", "Отменён"}:
         raise HTTPException(400, "Некорректный фильтр статуса")
     return {"orders": await search_orders(query, status, 100)}
 
