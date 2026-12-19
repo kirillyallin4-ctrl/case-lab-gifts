@@ -892,9 +892,17 @@ async def customer_orders(request: Request):
 
 
 def require_admin(request: Request):
+    # Telegram Mini App sends signed initData; verify it server-side and
+    # authorize only IDs explicitly listed in ADMIN_IDS.
+    init_data = request.headers.get("x-telegram-init-data", "")
+    auth = parse_and_validate_init_data(init_data, BOT_TOKEN)
+    if auth and int(auth.get("user", {}).get("id", 0)) in ADMIN_IDS:
+        return
+    # Preserve the existing password route for trusted non-Telegram access.
     admin_key = os.getenv("ADMIN_KEY", "")
-    if not admin_key or not hmac.compare_digest(request.headers.get("x-admin-key", ""), admin_key):
-        raise HTTPException(401, "Нет доступа")
+    if admin_key and hmac.compare_digest(request.headers.get("x-admin-key", ""), admin_key):
+        return
+    raise HTTPException(401, "Нет доступа")
 
 
 @app.get("/api/admin/orders")
