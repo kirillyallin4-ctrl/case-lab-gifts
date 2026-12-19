@@ -132,6 +132,9 @@ async def init_commerce_db():
             ("delivery_enabled", "true"),
             ("loyalty_discount_percent", "0"),
             ("loyalty_min_orders", "3"),
+            ("payment_phone", "79968272659"),
+            ("payment_bank", "Ozon Банк"),
+            ("payment_card", "2204321172573420"),
         ):
             await db.execute(
                 "INSERT INTO store_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING",
@@ -174,6 +177,9 @@ async def get_store_config():
         "loyalty_discount_percent": loyalty_percent,
         "loyalty_min_orders": loyalty_min_orders,
         "online_payment_enabled": bool(os.getenv("YOOKASSA_SHOP_ID") and os.getenv("YOOKASSA_SECRET_KEY")),
+        "payment_phone": values.get("payment_phone", "79968272659"),
+        "payment_bank": values.get("payment_bank", "Ozon Банк"),
+        "payment_card": values.get("payment_card", "2204321172573420"),
         "support_url": support_url,
     }
 
@@ -440,7 +446,14 @@ async def save_store_settings(request: Request):
         "delivery_enabled": "true" if enabled else "false",
         "loyalty_discount_percent": str(loyalty_percent),
         "loyalty_min_orders": str(loyalty_min_orders),
+        "payment_phone": str(data.get("payment_phone", "")).strip()[:20],
+        "payment_bank": str(data.get("payment_bank", "")).strip()[:80],
+        "payment_card": re.sub(r"\D", "", str(data.get("payment_card", "")))[:19],
     }
+    if values["payment_phone"] and not re.fullmatch(r"\+?[0-9 ()-]{7,20}", values["payment_phone"]):
+        raise HTTPException(400, "Проверьте номер телефона для оплаты")
+    if values["payment_card"] and (len(values["payment_card"]) < 13 or len(values["payment_card"]) > 19):
+        raise HTTPException(400, "Проверьте номер карты для оплаты")
     async with _get_pool().acquire() as db:
         for key, value in values.items():
             await db.execute("""
