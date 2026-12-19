@@ -176,6 +176,10 @@ def order_status_keyboard(order_id: int) -> InlineKeyboardMarkup:
                 text="❌ Отменить",
                 callback_data=f"ost:{order_id}:cancel",
             )],
+            [InlineKeyboardButton(
+                text="🗑 Удалить заказ",
+                callback_data=f"orddel:{order_id}",
+            )],
         ]
     )
 
@@ -200,6 +204,10 @@ admin_states = {}
 
 def admin_tools_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="🖥 Открыть админ-приложение",
+            web_app=WebAppInfo(url=STORE_URL + "/admin"),
+        )],
         [InlineKeyboardButton(text="📦 Заказы", callback_data="adm:orders")],
         [InlineKeyboardButton(text="🖼 Фотографии товаров", callback_data="adm:products")],
         [InlineKeyboardButton(text="🎟 Промокоды", callback_data="adm:promos")],
@@ -539,6 +547,56 @@ async def admin(message: Message):
             format_order(order),
             reply_markup=order_status_keyboard(order["id"]),
         )
+
+
+@dp.callback_query(F.data.startswith("orddel:"))
+async def confirm_order_delete(callback: CallbackQuery):
+    if callback.from_user.id not in ADMIN_IDS:
+        return await callback.answer("Нет доступа.", show_alert=True)
+    try:
+        order_id = int(callback.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        return await callback.answer("Некорректный номер заказа.", show_alert=True)
+    await callback.answer()
+    if callback.message:
+        await callback.message.edit_reply_markup(
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [
+                    InlineKeyboardButton(text="🗑 Да, удалить", callback_data=f"orddel_yes:{order_id}"),
+                    InlineKeyboardButton(text="↩ Не удалять", callback_data=f"orddel_no:{order_id}"),
+                ]
+            ])
+        )
+
+
+@dp.callback_query(F.data.startswith("orddel_yes:"))
+async def delete_order_from_telegram(callback: CallbackQuery):
+    if callback.from_user.id not in ADMIN_IDS:
+        return await callback.answer("Нет доступа.", show_alert=True)
+    try:
+        order_id = int(callback.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        return await callback.answer("Некорректный номер заказа.", show_alert=True)
+    async with _get_pool().acquire() as db:
+        deleted = await db.fetchrow("DELETE FROM orders WHERE id=$1 RETURNING id", order_id)
+    if not deleted:
+        return await callback.answer("Заказ уже удалён или не найден.", show_alert=True)
+    await callback.answer("Заказ удалён.")
+    if callback.message:
+        await callback.message.edit_text(f"🗑 Заказ #{order_id} удалён администратором.")
+
+
+@dp.callback_query(F.data.startswith("orddel_no:"))
+async def cancel_order_delete(callback: CallbackQuery):
+    if callback.from_user.id not in ADMIN_IDS:
+        return await callback.answer("Нет доступа.", show_alert=True)
+    try:
+        order_id = int(callback.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        return await callback.answer("Некорректный номер заказа.", show_alert=True)
+    await callback.answer("Удаление отменено.")
+    if callback.message:
+        await callback.message.edit_reply_markup(reply_markup=order_status_keyboard(order_id))
 
 
 @dp.callback_query(F.data.startswith("ost:"))
