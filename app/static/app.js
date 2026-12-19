@@ -34,7 +34,34 @@ function newRequestId() {
     : 'req-' + Date.now() + '-' + Math.random().toString(16).slice(2);
 }
 function showNotice(message, error=false) {
-  const box=byId('notice'); box.textContent=message; box.classList.toggle('error',Boolean(error));
+  const box=byId('notice'); box.replaceChildren(); box.textContent=message; box.classList.toggle('error',Boolean(error));
+}
+async function reportManualPayment(orderId, button) {
+  button.disabled=true;button.textContent='Отправляем…';
+  try {
+    const initData=await telegramInitData(15000);
+    if(!initData)throw new Error('Откройте магазин через кнопку в чате с ботом.');
+    const response=await fetch('/api/orders/'+orderId+'/payment-notice',{method:'POST',cache:'no-store',headers:{'X-Telegram-Init-Data':initData}});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.detail||'Не удалось отправить уведомление');
+    button.textContent='Отправлено администратору ✓';
+  } catch(error) {button.disabled=false;button.textContent='Я оплатил';showNotice(error.message,true);}
+}
+function showPaymentInstructions(orderId,total,details) {
+  const box=byId('notice');box.replaceChildren();box.classList.remove('error');
+  const heading=document.createElement('b');heading.textContent='Заказ #'+orderId+' принят. К оплате: '+money(total);
+  const intro=document.createElement('p');intro.textContent='Переведите точную сумму через СБП на телефон или по номеру карты:';
+  const bank=document.createElement('p');bank.textContent='Банк: '+(details.bank||'Ozon Банк');
+  const phone=document.createElement('p');phone.textContent='Телефон СБП: '+(details.phone||'не указан');
+  const card=document.createElement('p');card.textContent='Карта: '+(details.card||'не указана');
+  const copyPhone=document.createElement('button');copyPhone.type='button';copyPhone.className='add';copyPhone.textContent='Скопировать телефон';
+  copyPhone.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(details.phone||'');copyPhone.textContent='Скопировано ✓';}catch(_){copyPhone.textContent='Не удалось скопировать';}});
+  const copyCard=document.createElement('button');copyCard.type='button';copyCard.className='add';copyCard.textContent='Скопировать карту';
+  copyCard.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(details.card||'');copyCard.textContent='Скопировано ✓';}catch(_){copyCard.textContent='Не удалось скопировать';}});
+  const paid=document.createElement('button');paid.type='button';paid.className='primary';paid.textContent='Я оплатил';
+  paid.addEventListener('click',()=>reportManualPayment(orderId,paid));
+  const note=document.createElement('p');note.className='hint';note.textContent='После перевода нажмите «Я оплатил». Заказ будет ожидать ручного подтверждения продавцом.';
+  box.append(heading,intro,bank,phone,copyPhone,card,copyCard,paid,note);
 }
 async function telegramInitData(timeoutMs=15000) {
   const started=Date.now();
@@ -255,7 +282,8 @@ form.addEventListener('submit',async event=>{
       error.status=response.status;
       throw error;
     }
-    showNotice('Заказ №'+result.order_id+' принят. К оплате: '+money(result.total)+'. Продавец свяжется с вами.');
+    if(payload.payment_method==='manual' && result.payment_details)showPaymentInstructions(result.order_id,result.total,result.payment_details);
+    else showNotice('Заказ №'+result.order_id+' принят. К оплате: '+money(result.total)+'. Продавец свяжется с вами.');
     pendingRequestId=newRequestId();Object.keys(cart).forEach(id=>delete cart[id]);
     promo=null;byId('promo-code').value='';byId('promo-result').textContent='';
     form.reset();renderCart();
