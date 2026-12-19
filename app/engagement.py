@@ -21,6 +21,16 @@ def _user(request: Request):
     return auth["user"]
 
 
+async def _json_object(request: Request):
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(400, "Некорректный JSON")
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Некорректный запрос")
+    return payload
+
+
 def _ref_code(user_id: int) -> str:
     # Stable, non-secret referral identifier. It is not an authentication token.
     import hashlib
@@ -176,8 +186,8 @@ async def engagement_summary(request: Request):
 @router.post("/api/cart/snapshot")
 async def save_cart_snapshot(request: Request):
     user = _user(request)
-    payload = await request.json()
-    items = payload.get("items") if isinstance(payload, dict) else None
+    payload = await _json_object(request)
+    items = payload.get("items")
     if not isinstance(items, list) or len(items) > 50:
         raise HTTPException(400, "Некорректная корзина")
     clean = []
@@ -223,7 +233,7 @@ async def public_product_reviews(product_id: str):
 @router.post("/api/reviews")
 async def create_product_review(request: Request):
     user = _user(request)
-    data = await request.json()
+    data = await _json_object(request)
     product_id = str(data.get("product_id", "")).strip()[:100]
     try:
         order_id = int(data.get("order_id", 0))
@@ -272,8 +282,10 @@ async def admin_reviews(request: Request):
 async def moderate_review(review_id: int, request: Request):
     from app.commerce import require_admin
     require_admin(request)
-    data = await request.json()
-    approved = bool(data.get("approved", False))
+    data = await _json_object(request)
+    if not isinstance(data.get("approved", False), bool):
+        raise HTTPException(400, "Некорректный статус модерации")
+    approved = data.get("approved", False)
     async with _get_pool().acquire() as db:
         row = await db.fetchrow("""
             UPDATE product_reviews SET approved=$2 WHERE id=$1 RETURNING id
@@ -331,7 +343,7 @@ async def send_abandoned_cart_reminders(bot):
                     InlineKeyboardButton(
                         text="Открыть магазин",
                         web_app=WebAppInfo(
-                            url=os.getenv("WEBAPP_URL", "https://case-lab-gifts.onrender.com")
+                            url=(os.getenv("WEBAPP_URL", "").strip() or "https://case-lab-gifts.onrender.com")
                         ),
                     )
                 ]]),
