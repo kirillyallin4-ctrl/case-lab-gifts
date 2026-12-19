@@ -199,9 +199,27 @@ byId('save-delivery').addEventListener('click',async()=>{
     message('delivery-result','Настройки доставки и реквизиты оплаты сохранены.');
   }catch(e){message('delivery-result',e.message,true);}
 });
+async function loadReviews(){
+  const root=byId('review-list');if(!root)return;root.textContent='Загрузка…';
+  try{
+    const data=await api('/api/admin/engagement/reviews');root.replaceChildren();
+    if(!data.reviews||!data.reviews.length){root.textContent='Новых отзывов нет.';return;}
+    data.reviews.forEach(review=>{
+      const card=document.createElement('article');card.className='admin-order';
+      const title=document.createElement('b');title.textContent=review.title+' · '+'★'.repeat(review.rating);
+      const body=document.createElement('p');body.textContent=review.text||'Без текста';
+      const actions=document.createElement('div');actions.className='admin-actions';
+      const approve=document.createElement('button');approve.className='primary';approve.textContent='Опубликовать';
+      approve.addEventListener('click',async()=>{approve.disabled=true;try{await api('/api/admin/engagement/reviews/'+review.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved:true})});await loadReviews();}catch(e){window.alert(e.message);approve.disabled=false;}});
+      const reject=document.createElement('button');reject.className='danger';reject.textContent='Отклонить';
+      reject.addEventListener('click',async()=>{reject.disabled=true;try{await api('/api/admin/engagement/reviews/'+review.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved:false})});await loadReviews();}catch(e){window.alert(e.message);reject.disabled=false;}});
+      actions.append(approve,reject);card.append(title,body,actions);root.append(card);
+    });
+  }catch(e){root.textContent=e.message;}
+}
 async function loadDashboard(){
   message('error','');
-  try{await Promise.all([loadStats(),loadOrders(),loadProducts(),loadPromos(),loadDelivery()]);}
+  try{await Promise.all([loadStats(),loadOrders(),loadProducts(),loadPromos(),loadDelivery(),loadReviews()]);}
   catch(e){message('error',e.message,true);}
 }
 byId('load').addEventListener('click',loadDashboard);
