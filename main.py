@@ -910,7 +910,7 @@ async def order_api(request: Request):
     except Exception:
         await release_product_stock(stock_lines)
         raise
-    if order is not None and not order.get("_created"):
+    if order is None or not order.get("_created"):
         await release_product_stock(stock_lines)
     if order is None:
         raise HTTPException(500, "Не удалось сохранить заказ")
