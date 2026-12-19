@@ -10,7 +10,7 @@
 <section class="cart-panel admin-login"><h2>Вход администратора</h2><p>Введите ADMIN_KEY из переменных окружения Render.</p><input id="key" type="password" placeholder="ADMIN_KEY" autocomplete="current-password"><button class="primary" id="load">Открыть панель</button><div id="error" role="status"></div></section>
 <section class="cart-panel" id="admin-stats"><div class="section-head"><h2>Обзор магазина</h2><span>LIVE OVERVIEW</span></div><div id="stats">Загрузите панель для просмотра статистики.</div></section>
 <section class="cart-panel" id="admin-orders"><div class="section-head"><h2>Заказы</h2><span>ORDER CENTER</span></div><div class="admin-search"><input id="search" placeholder="Поиск: номер, имя или телефон"><select id="status"><option value="Активные" selected>Активные заказы (без отменённых)</option><option value="">Все статусы</option><option>Новый</option><option>Подтверждён</option><option>Готовится</option><option>Готов к выдаче</option><option>Передан клиенту</option><option>Отменён</option></select></div><button class="primary" id="refresh">Обновить заказы</button><div id="orders"></div></section>
-<section class="cart-panel">
+<section class="cart-panel" id="admin-products">
   <div class="section-head"><h2>Каталог товаров</h2><span>УПРАВЛЕНИЕ</span></div>
   <div id="product-list">Откройте панель для загрузки товаров.</div>
   <form id="product-form" onsubmit="return false">
@@ -27,7 +27,7 @@
     <p id="product-result" role="status"></p>
   </form>
 </section>
-<section class="cart-panel">
+<section class="cart-panel" id="admin-promos">
   <h2>Промокоды и скидки</h2>
   <div id="promo-list"></div>
   <form id="promo-form" onsubmit="return false">
@@ -38,7 +38,7 @@
     <button class="primary" id="save-promo" type="button">Создать промокод</button><p id="promo-result" role="status"></p>
   </form>
 </section>
-<section class="cart-panel">
+<section class="cart-panel" id="admin-settings">
   <h2>Доставка и оплата</h2>
   <label class="inline-label"><input id="delivery-enabled" type="checkbox" checked> Доставка доступна</label>
   <label>Стоимость доставки, ₽<input id="delivery-fee" type="number" min="0"></label>
