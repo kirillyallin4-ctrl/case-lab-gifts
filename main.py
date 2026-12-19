@@ -33,6 +33,7 @@ from app.commerce import (
     get_store_config, get_promo_discount, consume_promo, register_customer,
     set_customer_subscription, get_subscriber_ids, create_yookassa_payment,
     online_payment_is_configured, calculate_loyalty_discount,
+    reserve_product_stock, release_product_stock,
 )
 
 
@@ -846,6 +847,7 @@ async def order_api(request: Request):
     by_id = {product["id"]: product for product in products}
     by_title = {product["title"]: product for product in products}
     clean = []
+    stock_lines = []
     subtotal = 0
     for item in items:
         if not isinstance(item, dict):
@@ -863,6 +865,7 @@ async def order_api(request: Request):
             raise HTTPException(400, "Количество товара должно быть от 1 до 20")
         subtotal += int(product["price"]) * quantity
         clean.append(f'{product["title"]} × {quantity}')
+        stock_lines.append((product["id"], quantity))
 
     config = await get_store_config()
     if fulfillment == "Доставка" and not config["delivery_enabled"]:
@@ -887,21 +890,28 @@ async def order_api(request: Request):
         raise HTTPException(400, "Выберите корректный способ оплаты")
     if payment_method == "online" and not online_payment_is_configured():
         raise HTTPException(503, "Онлайн-оплата ещё не подключена. Выберите оплату по договорённости.")
-    order = await create_order(
-        name,
-        phone,
-        ", ".join(clean),
-        total,
-        fulfillment[:40],
-        address,
-        telegram_user_id=auth["user"]["id"],
-        request_id=request_id,
-        subtotal=subtotal,
-        discount=discount,
-        delivery_fee=delivery_fee,
-        promo_code=promo_code or None,
-        payment_method=payment_method,
-    )
+    await reserve_product_stock(stock_lines)
+    try:
+        order = await create_order(
+            name,
+            phone,
+            ", ".join(clean),
+            total,
+            fulfillment[:40],
+            address,
+            telegram_user_id=auth["user"]["id"],
+            request_id=request_id,
+            subtotal=subtotal,
+            discount=discount,
+            delivery_fee=delivery_fee,
+            promo_code=promo_code or None,
+            payment_method=payment_method,
+        )
+    except Exception:
+        await release_product_stock(stock_lines)
+        raise
+    if order is not None and not order.get("_created"):
+        await release_product_stock(stock_lines)
     if order is None:
         raise HTTPException(500, "Не удалось сохранить заказ")
     if order.get("telegram_user_id") != auth["user"]["id"]:
