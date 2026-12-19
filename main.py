@@ -642,7 +642,7 @@ async def admin_update(order_id: int, request: Request):
     require_admin(request)
     payload = await request.json()
     status = str(payload.get("status", ""))
-    if status not in {"Новый", "Подтверждён", "Выполняется", "Готов", "Отменён"}:
+    if status not in {"Новый", "Подтверждён", "Выполняется", "Готов", "Передан", "Отменён"}:
         raise HTTPException(400, "Некорректный статус")
     updated = await set_status(order_id, status)
     if not updated:
