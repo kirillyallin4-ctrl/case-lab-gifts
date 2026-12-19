@@ -507,15 +507,15 @@ async def admin_broadcast(request: Request):
 
 @app.patch("/api/admin/orders/{order_id}")
 async def admin_update(order_id: int, request: Request):
-    admin_key = os.getenv("ADMIN_KEY", "")
-    if not admin_key or request.headers.get("x-admin-key", "") != admin_key:
-        raise HTTPException(401, "Нет доступа")
+    require_admin(request)
     payload = await request.json()
     status = str(payload.get("status", ""))
     if status not in {"Новый", "Подтверждён", "Выполняется", "Готов", "Отменён"}:
         raise HTTPException(400, "Некорректный статус")
     updated = await set_status(order_id, status)
-    if updated and updated.get("telegram_user_id") and bot:
+    if not updated:
+        raise HTTPException(404, "Заказ не найден")
+    if updated.get("telegram_user_id") and bot:
         try:
             await bot.send_message(
                 updated["telegram_user_id"],
