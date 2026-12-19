@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#100d12">
+  <title>CASE LAB GIFTS · Личный кабинет</title>
+  <link rel="stylesheet" href="/static/style.css?v=account-page-2">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    .account-actions{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+    .account-actions a,.account-actions button{flex:1;min-width:145px;text-align:center}
+    .order-history-card{border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px;margin:12px 0;background:rgba(255,255,255,.035)}
+    .order-history-card h3{margin:0 0 10px;font-size:17px}
+    .order-history-card p{margin:7px 0;color:#d7d1dc;overflow-wrap:anywhere}
+    .order-meta{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+    .status-chip{display:inline-block;padding:6px 10px;border-radius:999px;background:#3b3047;color:#fff;font-size:13px}
+    .status-new{background:#57451d}.status-done{background:#174c36}.status-cancel{background:#5b252b}
+    .account-empty,.account-error{padding:18px;border-radius:14px;background:rgba(255,255,255,.05);line-height:1.5}
+    .account-error{color:#ffb5b5}
+    .account-link{display:block;text-align:center;text-decoration:none}
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <header><a class="logo" href="/">CL</a><div><h1>CASE LAB GIFTS</h1><p>Личный кабинет покупателя</p></div></header>
+  <section class="hero">
+    <span>ВАШ ПРОФИЛЬ</span>
+    <h2>Мои заказы</h2>
+    <p id="account-greeting">Загружаем ваш профиль…</p>
+  </section>
+  <section class="cart-panel">
+    <div class="section-head"><h2>История заказов</h2><span id="orders-count">0 заказов</span></div>
+    <p class="hint">Здесь отображаются только заказы, оформленные с вашего Telegram-аккаунта. Статус обновляется при повторной загрузке.</p>
+    <div class="account-actions">
+      <button class="primary" id="refresh-orders" type="button">Обновить заказы</button>
+      <a class="add" href="/">Вернуться в магазин</a>
+    </div>
+    <div id="account-orders" aria-live="polite"><div class="account-empty">Загружаем заказы…</div></div>
+  </section>
+  <section class="cart-panel">
+    <h2>Нужна помощь?</h2>
+    <p>По вопросам заказа напишите продавцу.</p>
+    <a class="primary account-link" href="https://t.me/caselab_shop_bot?start=support" target="_blank" rel="noopener noreferrer">Связаться с продавцом</a>
+  </section>
+  <footer>CASE LAB GIFTS · Подарки, которые запоминаются</footer>
+</main>
+<script src="/static/account.js?v=account-page-2" defer></script>
+</body>
+</html>

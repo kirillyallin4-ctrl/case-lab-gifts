@@ -1,0 +1,69 @@
+'use strict';
+const tg=window.Telegram&&window.Telegram.WebApp?window.Telegram.WebApp:null;
+if(tg){tg.ready();tg.expand();}
+const byId=id=>document.getElementById(id);
+const money=value=>Number(value||0).toLocaleString('ru-RU')+' ₽';
+let loading=false;
+async function getInitData(timeoutMs=5000){
+  const started=Date.now();
+  while(Date.now()-started<timeoutMs){
+    const value=window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData;
+    if(typeof value==='string'&&value.length)return value;
+    await new Promise(resolve=>setTimeout(resolve,150));
+  }
+  return '';
+}
+function statusClass(status){
+  if(status==='Готов')return 'status-done';
+  if(status==='Отменён')return 'status-cancel';
+  if(status==='Новый')return 'status-new';
+  return '';
+}
+function renderOrders(orders){
+  const root=byId('account-orders');root.replaceChildren();
+  byId('orders-count').textContent=orders.length+' '+(orders.length===1?'заказ':(orders.length>=2&&orders.length<=4?'заказа':'заказов'));
+  if(!orders.length){
+    const empty=document.createElement('div');empty.className='account-empty';
+    empty.textContent='У вас пока нет заказов. Выберите подарок в магазине, и он появится здесь после оформления.';
+    root.append(empty);return;
+  }
+  orders.forEach(order=>{
+    const card=document.createElement('article');card.className='order-history-card';
+    const meta=document.createElement('div');meta.className='order-meta';
+    const title=document.createElement('h3');title.textContent='Заказ №'+order.id;
+    const chip=document.createElement('span');chip.className='status-chip '+statusClass(order.status);chip.textContent=order.status||'Статус уточняется';
+    meta.append(title,chip);
+    const items=document.createElement('p');items.textContent='Состав: '+(order.items||'—');
+    const total=document.createElement('p');total.textContent='Итого: '+money(order.total);
+    const fulfillment=document.createElement('p');fulfillment.textContent='Получение: '+(order.fulfillment||'—');
+    const payment=document.createElement('p');payment.textContent='Оплата: '+(order.payment_status==='paid'?'получена':(order.payment_status==='pending'?'ожидается':(order.payment_status||'по договорённости')));
+    const date=document.createElement('small');date.textContent=order.created_at?'Создан: '+new Date(order.created_at).toLocaleString('ru-RU'):'';
+    card.append(meta,items,total,fulfillment,payment,date);root.append(card);
+  });
+}
+async function loadOrders(){
+  if(loading)return;loading=true;
+  const button=byId('refresh-orders');button.disabled=true;button.textContent='Загружаем…';
+  const root=byId('account-orders');root.textContent='Загрузка заказов…';
+  try{
+    const initData=await getInitData();
+    if(!initData)throw new Error('Не удалось получить данные Telegram. Закройте страницу и откройте личный кабинет через кнопку в чате с ботом.');
+    if(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user){
+      const user=tg.initDataUnsafe.user;
+      byId('account-greeting').textContent='Здравствуйте'+(user.first_name?', '+user.first_name:'')+'! Здесь собраны ваши покупки и их статусы.';
+    }else{
+      byId('account-greeting').textContent='История заказов, оформленных через ваш Telegram-аккаунт.';
+    }
+    const response=await fetch('/api/orders/mine',{cache:'no-store',headers:{'X-Telegram-Init-Data':initData}});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.detail||'Не удалось загрузить заказы. Попробуйте обновить страницу.');
+    renderOrders(Array.isArray(data.orders)?data.orders:[]);
+  }catch(error){
+    root.replaceChildren();const message=document.createElement('div');message.className='account-error';message.textContent=error.message||'Ошибка загрузки личного кабинета.';root.append(message);
+    byId('orders-count').textContent='—';
+  }finally{
+    loading=false;button.disabled=false;button.textContent='Обновить заказы';
+  }
+}
+byId('refresh-orders').addEventListener('click',loadOrders);
+loadOrders();

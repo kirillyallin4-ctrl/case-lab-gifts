@@ -84,6 +84,12 @@ def main_menu(user_id: int) -> ReplyKeyboardMarkup:
                 web_app=WebAppInfo(url=STORE_URL),
             )
         ],
+        [
+            KeyboardButton(
+                text="👤 Личный кабинет",
+                web_app=WebAppInfo(url=STORE_URL + "/account"),
+            )
+        ],
         [KeyboardButton(text="📩 Связаться с продавцом")],
         [KeyboardButton(text="ℹ️ Помощь")],
     ]
@@ -101,12 +107,16 @@ def main_menu(user_id: int) -> ReplyKeyboardMarkup:
 def store_inline_keyboard() -> InlineKeyboardMarkup:
     """A second, explicit Mini App launch button for Telegram private chats."""
     return InlineKeyboardMarkup(
-        inline_keyboard=[[
-            InlineKeyboardButton(
+        inline_keyboard=[
+            [InlineKeyboardButton(
                 text="🛍 Открыть магазин",
                 web_app=WebAppInfo(url=STORE_URL),
-            )
-        ]]
+            )],
+            [InlineKeyboardButton(
+                text="👤 Личный кабинет",
+                web_app=WebAppInfo(url=STORE_URL + "/account"),
+            )],
+        ]
     )
 
 
@@ -407,6 +417,11 @@ app.mount("/static", StaticFiles(directory="app/static"), name="static")
 @app.get("/")
 async def home():
     return FileResponse("app/static/index.html")
+
+
+@app.get("/account")
+async def account_page():
+    return FileResponse("app/static/account.html")
 
 
 @app.get("/admin")
