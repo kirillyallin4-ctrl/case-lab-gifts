@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#100d12">
   <title>CASE LAB GIFTS · Личный кабинет</title>
-  <link rel="stylesheet" href="/static/style.css?v=account-tabs-1">
+  <link rel="stylesheet" href="/static/style.css?v=account-tabs-bottom-1">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     .account-top{margin:6px 0 18px}
     .account-top .account-brand{display:flex;align-items:center;gap:12px}
-    .account-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 22px;padding:0 0 5px}
+    .account-nav{position:fixed;z-index:50;left:50%;bottom:0;transform:translateX(-50%);width:min(100%,760px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(15,17,25,.96);border:1px solid #ffffff14;border-bottom:0;border-radius:22px 22px 0 0;backdrop-filter:blur(18px);box-shadow:0 -8px 28px #0007}
     .account-tab{min-width:0;min-height:112px;padding:13px 5px;border:2px solid transparent;border-radius:22px;background:linear-gradient(145deg,#1d202b,#171923);color:#cbd1df;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font:800 12px/1.1 inherit;letter-spacing:.4px;cursor:pointer;box-shadow:0 8px 20px #0003}
     .account-tab svg{width:34px;height:34px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
     .account-tab.active{border-color:#b4d51b;background:linear-gradient(145deg,#353e19,#252b19);color:#d5ff19;box-shadow:0 0 0 2px #b4d51b22,inset 0 0 22px #b4d51b12}
-    .account-panel[hidden]{display:none}
+    body{padding-bottom:calc(112px + env(safe-area-inset-bottom))}.account-panel[hidden]{display:none}
     .account-actions{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
     .account-actions a,.account-actions button{flex:1;min-width:145px;text-align:center}
     .order-history-card{border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px;margin:12px 0;background:rgba(255,255,255,.035)}
@@ -28,26 +28,12 @@
     .account-link{display:block;text-align:center;text-decoration:none}
     .account-info-row{padding:12px 0;border-bottom:1px solid #ffffff16}
     .account-info-row:last-child{border:0}
-    @media(max-width:390px){.account-nav{gap:6px}.account-tab{min-height:96px;border-radius:17px;font-size:10px}.account-tab svg{width:29px;height:29px}}
+    @media(max-width:390px){.account-nav{gap:6px;padding-left:8px;padding-right:8px}.account-tab{min-height:76px;padding:9px 3px;border-radius:15px;font-size:9px;gap:5px}.account-tab svg{width:25px;height:25px}}
   </style>
 </head>
 <body>
 <main class="wrap">
   <header class="account-top"><div class="account-brand"><a class="logo" href="/">CL</a><div><h1>CASE LAB GIFTS</h1><p>Личный кабинет покупателя</p></div></div></header>
-  <nav class="account-nav" role="tablist" aria-label="Разделы личного кабинета">
-    <button class="account-tab active" type="button" role="tab" aria-selected="true" data-tab="profile">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg><span>ПРОФИЛЬ</span>
-    </button>
-    <button class="account-tab" type="button" role="tab" aria-selected="false" data-tab="orders">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1 14H5L4 7Z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg><span>ЗАКАЗЫ</span>
-    </button>
-    <button class="account-tab" type="button" role="tab" aria-selected="false" data-tab="payment">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span>ОПЛАТА</span>
-    </button>
-    <button class="account-tab" type="button" role="tab" aria-selected="false" data-tab="help">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><path d="M4 13h3v6H6a2 2 0 0 1-2-2v-4Zm16 0h-3v6h1a2 2 0 0 0 2-2v-4Z"/><path d="M17 19c-1 2-3 2-5 2"/></svg><span>ПОМОЩЬ</span>
-    </button>
-  </nav>
   <section class="hero account-panel" id="panel-profile" role="tabpanel">
     <span>ВАШ ПРОФИЛЬ</span><h2>Личный кабинет</h2><p id="account-greeting">Загружаем ваш профиль…</p>
     <div class="cart-panel" style="margin-top:18px">
@@ -73,6 +59,20 @@
     <h2>Нужна помощь?</h2><p>По вопросам заказа, доставки или оплаты напишите продавцу.</p>
     <a class="primary account-link" href="https://t.me/caselab_shop_bot?start=support" target="_blank" rel="noopener noreferrer">Связаться с продавцом</a>
   </section>
+  <nav class="account-nav" role="tablist" aria-label="Разделы личного кабинета">
+    <button class="account-tab active" type="button" role="tab" aria-selected="true" data-tab="profile">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg><span>ПРОФИЛЬ</span>
+    </button>
+    <button class="account-tab" type="button" role="tab" aria-selected="false" data-tab="orders">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1 14H5L4 7Z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg><span>ЗАКАЗЫ</span>
+    </button>
+    <button class="account-tab" type="button" role="tab" aria-selected="false" data-tab="payment">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span>ОПЛАТА</span>
+    </button>
+    <button class="account-tab" type="button" role="tab" aria-selected="false" data-tab="help">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2a8 8 0 0 1 16 0v2"/><path d="M4 13h3v6H6a2 2 0 0 1-2-2v-4Zm16 0h-3v6h1a2 2 0 0 0 2-2v-4Z"/><path d="M17 19c-1 2-3 2-5 2"/></svg><span>ПОМОЩЬ</span>
+    </button>
+  </nav>
   <footer>CASE LAB GIFTS · Подарки, которые запоминаются</footer>
 </main>
 <script src="/static/account.js?v=account-tabs-1" defer></script>
