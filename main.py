@@ -206,16 +206,21 @@ admin_states = {}
 
 
 def admin_tools_keyboard():
+    """Compact, thumb-friendly admin controls for Telegram on phones."""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(
-            text="🖥 Открыть админ-приложение",
+            text="🖥 ОТКРЫТЬ АДМИН-ПАНЕЛЬ",
             web_app=WebAppInfo(url=STORE_URL + "/admin"),
         )],
-        [InlineKeyboardButton(text="📦 Заказы", callback_data="adm:orders")],
-        [InlineKeyboardButton(text="🖼 Фотографии товаров", callback_data="adm:products")],
-        [InlineKeyboardButton(text="🎟 Промокоды", callback_data="adm:promos")],
-        [InlineKeyboardButton(text="📊 Статистика", callback_data="adm:stats")],
-        [InlineKeyboardButton(text="📣 Рассылка клиентам", callback_data="adm:broadcast")],
+        [
+            InlineKeyboardButton(text="📦 Заказы", callback_data="adm:orders"),
+            InlineKeyboardButton(text="📊 Статистика", callback_data="adm:stats"),
+        ],
+        [
+            InlineKeyboardButton(text="🖼 Товары и фото", callback_data="adm:products"),
+            InlineKeyboardButton(text="🎟 Промокоды", callback_data="adm:promos"),
+        ],
+        [InlineKeyboardButton(text="📣 Рассылка", callback_data="adm:broadcast")],
         [InlineKeyboardButton(text="✖ Закрыть", callback_data="adm:cancel")],
     ])
 
