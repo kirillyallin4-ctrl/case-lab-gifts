@@ -125,6 +125,12 @@ function renderProducts() {
       const rating=document.createElement('p');rating.className='product-rating';
       rating.textContent='★ '+average.toFixed(1)+' · '+data.reviews.length+' '+(data.reviews.length===1?'отзыв':'отзывов');
       card.insertBefore(rating,card.children[1]||null);
+      data.reviews.slice(0,2).forEach(review=>{
+        if(!review.text)return;
+        const snippet=document.createElement('p');snippet.className='product-review-snippet';
+        snippet.textContent='★'.repeat(Number(review.rating||0))+' · '+review.text;
+        card.append(snippet);
+      });
     }).catch(()=>{});
     const title=document.createElement('h3'); title.textContent=product.title;
     const desc=document.createElement('p'); desc.textContent=product.description||'';
