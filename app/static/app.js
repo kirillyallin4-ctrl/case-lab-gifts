@@ -61,40 +61,7 @@ byId('products').addEventListener('click', event => {
   if (!Number.isInteger(index) || !products[index]) return;
   cart[index] = (cart[index] || 0) + 1;
   notice.textContent = '';
-  async function loadMyOrders() {
-  const target = byId('my-orders');
-  if (!target) return;
-  const initData = await getTelegramInitData();
-  if (!initData) {
-    target.textContent = 'Откройте магазин через Telegram, чтобы увидеть свои заказы.';
-    return;
-  }
-  target.textContent = 'Загрузка заказов…';
-  try {
-    const response = await fetch('/api/orders/mine', {
-      cache: 'no-store',
-      headers: { 'X-Telegram-Init-Data': initData }
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.detail || 'Не удалось загрузить заказы');
-    target.textContent = '';
-    if (!data.orders || !data.orders.length) {
-      target.textContent = 'У вас пока нет заказов.';
-      return;
-    }
-    data.orders.forEach(order => {
-      const row = document.createElement('p');
-      row.textContent = 'Заказ #' + order.id + ' · ' + order.status + ' · ' + money(order.total);
-      target.append(row);
-    });
-  } catch (error) {
-    target.textContent = error.message || 'Ошибка загрузки заказов';
-  }
-}
-const historyButton = byId('load-my-orders');
-if (historyButton) historyButton.addEventListener('click', loadMyOrders);
-
-render();
+  render();
 });
 
 byId('cart-items').addEventListener('click', event => {
@@ -226,5 +193,39 @@ form.querySelector('button[type="submit"]').addEventListener('click', submitOrde
 window.addEventListener('error', () => {
   showNotice('Не удалось загрузить часть магазина. Закройте окно и откройте магазин заново через бота.', true);
 });
+
+
+async function loadMyOrders() {
+  const target = byId('my-orders');
+  if (!target) return;
+  const initData = await getTelegramInitData();
+  if (!initData) {
+    target.textContent = 'Откройте магазин через Telegram, чтобы увидеть свои заказы.';
+    return;
+  }
+  target.textContent = 'Загрузка заказов…';
+  try {
+    const response = await fetch('/api/orders/mine', {
+      cache: 'no-store',
+      headers: { 'X-Telegram-Init-Data': initData }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || 'Не удалось загрузить заказы');
+    target.textContent = '';
+    if (!data.orders || !data.orders.length) {
+      target.textContent = 'У вас пока нет заказов.';
+      return;
+    }
+    data.orders.forEach(order => {
+      const row = document.createElement('p');
+      row.textContent = 'Заказ #' + order.id + ' · ' + order.status + ' · ' + money(order.total);
+      target.append(row);
+    });
+  } catch (error) {
+    target.textContent = error.message || 'Ошибка загрузки заказов';
+  }
+}
+const historyButton = byId('load-my-orders');
+if (historyButton) historyButton.addEventListener('click', loadMyOrders);
 
 render();
