@@ -1,9 +1,8 @@
 import json
 import os
-import secrets
-from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Request
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 
 from app.database import _get_pool
 from app.security import parse_and_validate_init_data
@@ -279,20 +278,21 @@ async def send_abandoned_cart_reminders(bot):
     if not bot:
         return 0
     async with _get_pool().acquire() as db:
-        rows = await db.fetch("""
-            SELECT telegram_user_id,cart_json FROM abandoned_carts
-            WHERE reminder_sent_at IS NULL
-              AND updated_at < NOW() - INTERVAL '60 minutes'
-            ORDER BY updated_at ASC LIMIT 50
-            FOR UPDATE SKIP LOCKED
-        """)
-        if not rows:
-            return 0
-        ids = [int(row["telegram_user_id"]) for row in rows]
-        await db.execute("""
-            UPDATE abandoned_carts SET reminder_sent_at=NOW()
-            WHERE telegram_user_id=ANY($1::bigint[])
-        """, ids)
+        async with db.transaction():
+            rows = await db.fetch("""
+                SELECT telegram_user_id,cart_json FROM abandoned_carts
+                WHERE reminder_sent_at IS NULL
+                  AND updated_at < NOW() - INTERVAL '60 minutes'
+                ORDER BY updated_at ASC LIMIT 50
+                FOR UPDATE SKIP LOCKED
+            """)
+            if not rows:
+                return 0
+            ids = [int(row["telegram_user_id"]) for row in rows]
+            await db.execute("""
+                UPDATE abandoned_carts SET reminder_sent_at=NOW()
+                WHERE telegram_user_id=ANY($1::bigint[])
+            """, ids)
     sent = 0
     for row in rows:
         try:
@@ -303,10 +303,22 @@ async def send_abandoned_cart_reminders(bot):
                 int(row["telegram_user_id"]),
                 "🛍 Вы оставили товары в корзине CASE LAB GIFTS. "
                 "Если покупка ещё актуальна, вернитесь в магазин и завершите заказ.",
-                reply_markup=None,
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(
+                        text="Открыть магазин",
+                        web_app=WebAppInfo(
+                            url=os.getenv("WEBAPP_URL", "https://case-lab-gifts.onrender.com")
+                        ),
+                    )
+                ]]),
             )
             sent += 1
         except Exception:
-            # One failed recipient must not block reminders for other customers.
+            # Release the claim so a temporary Telegram failure can be retried.
+            async with _get_pool().acquire() as db:
+                await db.execute(
+                    "UPDATE abandoned_carts SET reminder_sent_at=NULL WHERE telegram_user_id=$1",
+                    int(row["telegram_user_id"]),
+                )
             continue
     return sent
