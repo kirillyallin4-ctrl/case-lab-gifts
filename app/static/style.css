@@ -106,7 +106,7 @@ textarea{min-height:82px}
 .admin-welcome h2{margin:10px 0;font-size:clamp(28px,7vw,42px);line-height:1.03;letter-spacing:-1.3px}
 .admin-welcome h2 em{font-style:normal;color:var(--lime)}
 .admin-welcome p{max-width:390px;margin:0;color:#bdc9d8;font-size:13px}
-.admin-bottom-nav{position:sticky;z-index:55;top:8px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0 0 18px;padding:7px;border:1px solid #ffffff20;border-radius:17px;background:rgba(12,17,26,.94);backdrop-filter:blur(18px);box-shadow:0 8px 24px #0006}
+.admin-bottom-nav{position:sticky;z-index:55;top:8px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:0 0 18px;padding:7px;border:1px solid #ffffff20;border-radius:17px;background:rgba(12,17,26,.94);backdrop-filter:blur(18px);box-shadow:0 8px 24px #0006}
 .admin-bottom-nav a{min-width:0;min-height:57px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid #ffffff0d;border-radius:12px;background:linear-gradient(145deg,#202a39,#131a25);color:#aebbd0;text-decoration:none;transition:transform .16s ease,border-color .16s ease,background .16s ease}
 .admin-bottom-nav a b{font-size:20px;line-height:1;color:var(--lime)}
 .admin-bottom-nav a small{font-size:8px;font-weight:900;letter-spacing:.5px;white-space:nowrap}
