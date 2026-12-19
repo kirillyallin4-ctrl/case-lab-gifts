@@ -146,3 +146,5 @@ textarea{min-height:82px}
 .review-form .hint{display:block;min-height:16px}
 #admin-reviews .admin-order{margin:10px 0}
 #admin-reviews .admin-order p{white-space:pre-wrap;overflow-wrap:anywhere}
+
+.product-review-snippet{margin:5px 0;padding:8px 10px;border-left:2px solid #19d8ec;background:#101b27;border-radius:0 9px 9px 0;color:#bdc9d8;font-size:11px;line-height:1.45;overflow-wrap:anywhere}
