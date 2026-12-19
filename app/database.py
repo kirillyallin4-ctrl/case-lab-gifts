@@ -19,7 +19,10 @@ def _database_connection_options():
     clean_url = urlunsplit(
         (parsed.scheme, parsed.netloc, parsed.path, urlencode(query), parsed.fragment)
     )
-    ssl = "require" if sslmode in {"require", "verify-ca", "verify-full"} else "require"
+    # Render's remote PostgreSQL endpoints require TLS. Local CI/test databases
+    # generally do not expose TLS, so do not force SSL for loopback hosts.
+    local_host = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+    ssl = None if local_host or sslmode == "disable" else "require"
     return clean_url, ssl
 
 

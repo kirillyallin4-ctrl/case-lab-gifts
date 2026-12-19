@@ -18,6 +18,7 @@ document.querySelectorAll('.account-tab').forEach(tab=>{
   });
 });
 let loading=false;
+let reviewProducts=[];
 async function getInitData(timeoutMs=15000){
   const started=Date.now();
   while(Date.now()-started<timeoutMs){
@@ -46,6 +47,22 @@ function renderProfile(profile){
   byId('profile-telegram-id').textContent=profile.telegram_id?String(profile.telegram_id):'—';
   byId('profile-phone').textContent=profile.phone||'Появится после первого заказа';
 }
+async function loadEngagement(){
+  const initData=await getInitData();if(!initData)return;
+  try{
+    const response=await fetch('/api/engagement/summary',{cache:'no-store',headers:{'X-Telegram-Init-Data':initData}});
+    const data=await response.json().catch(()=>({}));if(!response.ok)return;
+    const root=byId('engagement-card');root.replaceChildren();
+    const title=document.createElement('h2');title.textContent='Бонусный счёт';
+    const points=document.createElement('p');points.textContent=Number(data.points||0).toLocaleString('ru-RU')+' баллов';points.className='account-points';
+    const note=document.createElement('p');note.className='hint';note.textContent='1 балл за каждые 100 ₽ в полученном заказе. За приглашённого друга начисляется по 100 баллов вам обоим после его первой полученной покупки.';
+    const link=document.createElement('input');link.readOnly=true;link.value=data.referral_link||'';
+    const copy=document.createElement('button');copy.type='button';copy.className='add';copy.textContent='Скопировать ссылку';
+    copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(link.value);copy.textContent='Скопировано ✓';}catch(_){link.select();copy.textContent='Выделите ссылку для копирования';}});
+    const invited=document.createElement('p');invited.className='hint';invited.textContent='Приглашено друзей: '+Number(data.invited_count||0);
+    root.append(title,points,note,link,copy,invited);
+  }catch(error){console.warn('Engagement data unavailable',error);}
+}
 function renderOrders(orders){
   const root=byId('account-orders');root.replaceChildren();
   byId('orders-count').textContent=orders.length+' '+(orders.length===1?'заказ':(orders.length>=2&&orders.length<=4?'заказа':'заказов'));
@@ -65,7 +82,32 @@ function renderOrders(orders){
     const fulfillment=document.createElement('p');fulfillment.textContent='Получение: '+(order.fulfillment||'—');
     const payment=document.createElement('p');payment.textContent='Оплата: '+(order.payment_status==='paid'?'получена':(order.payment_status==='pending'?'ожидается':(order.payment_status||'по договорённости')));
     const date=document.createElement('small');date.textContent=order.created_at?'Создан: '+new Date(order.created_at).toLocaleString('ru-RU'):'';
-    card.append(meta,items,total,fulfillment,payment,date);root.append(card);
+    card.append(meta,items,total,fulfillment,payment,date);
+    if(order.status==='Передан клиенту'){
+      const purchased=reviewProducts.filter(product=>String(order.items||'').includes(product.title+' × '));
+      if(purchased.length){
+        const form=document.createElement('div');form.className='review-form';
+        const heading=document.createElement('b');heading.textContent='Оставить отзыв о покупке';
+        const productSelect=document.createElement('select');productSelect.setAttribute('aria-label','Товар для отзыва');
+        purchased.forEach(product=>{const option=document.createElement('option');option.value=product.id;option.textContent=product.title;productSelect.append(option);});
+        const rating=document.createElement('select');rating.setAttribute('aria-label','Оценка');
+        for(let score=5;score>=1;score--){const option=document.createElement('option');option.value=String(score);option.textContent=score+' из 5 звёзд';rating.append(option);}
+        const reviewText=document.createElement('textarea');reviewText.maxLength=1000;reviewText.placeholder='Расскажите о товаре (необязательно)';
+        const submit=document.createElement('button');submit.type='button';submit.className='primary';submit.textContent='Отправить отзыв';
+        const result=document.createElement('small');result.className='hint';result.setAttribute('role','status');
+        submit.addEventListener('click',async()=>{
+          submit.disabled=true;result.textContent='Отправляем…';
+          try{
+            const initData=await getInitData();if(!initData)throw new Error('Нет данных авторизации Telegram.');
+            const response=await fetch('/api/reviews',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData},body:JSON.stringify({product_id:productSelect.value,order_id:order.id,rating:Number(rating.value),text:reviewText.value.trim()})});
+            const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||'Не удалось отправить отзыв.');
+            result.textContent='Отзыв отправлен на модерацию.';submit.textContent='Отправлено';
+          }catch(error){result.textContent=error.message;submit.disabled=false;}
+        });
+        form.append(heading,productSelect,rating,reviewText,submit,result);card.append(form);
+      }
+    }
+    root.append(card);
   });
 }
 async function loadOrders(){
@@ -94,7 +136,11 @@ async function loadOrders(){
     if(!profileResponse.ok)throw new Error(profile.detail||'Сервер отклонил авторизацию профиля (HTTP '+profileResponse.status+').');
     if(!ordersResponse.ok)throw new Error(data.detail||'Не удалось загрузить заказы (HTTP '+ordersResponse.status+').');
     renderProfile(profile);
+    const catalogResponse=await fetch('/api/products',{cache:'no-store'});
+    const catalog=await catalogResponse.json().catch(()=>({}));
+    reviewProducts=Array.isArray(catalog.products)?catalog.products:[];
     renderOrders(Array.isArray(data.orders)?data.orders:[]);
+    loadEngagement();
   }catch(error){
     const message=error.message||'Ошибка загрузки личного кабинета.';
     if(byId('profile-name').textContent==='Загрузка…'||byId('profile-name').textContent==='Не удалось загрузить')showProfileError(message);

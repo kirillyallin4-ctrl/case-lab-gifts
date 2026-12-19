@@ -29,6 +29,7 @@ let loyalty = {qualified:false,completed_orders:0,required_orders:3,discount_per
 let checkoutInProgress = false;
 let productSearch = '';
 let pendingRequestId = newRequestId();
+let cartSaveTimer=null;
 
 function newRequestId() {
   return window.crypto && crypto.randomUUID
@@ -118,6 +119,19 @@ function renderProducts() {
   visibleProducts.forEach(product=>{
     const card=document.createElement('article'); card.className='product';
     card.append(createPhotoGallery(product.images,product.title));
+    fetch('/api/products/'+encodeURIComponent(product.id)+'/reviews',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(data=>{
+      if(!data||!Array.isArray(data.reviews)||!data.reviews.length)return;
+      const average=data.reviews.reduce((sum,review)=>sum+Number(review.rating||0),0)/data.reviews.length;
+      const rating=document.createElement('p');rating.className='product-rating';
+      rating.textContent='★ '+average.toFixed(1)+' · '+data.reviews.length+' '+(data.reviews.length===1?'отзыв':'отзывов');
+      card.insertBefore(rating,card.children[1]||null);
+      data.reviews.slice(0,2).forEach(review=>{
+        if(!review.text)return;
+        const snippet=document.createElement('p');snippet.className='product-review-snippet';
+        snippet.textContent='★'.repeat(Number(review.rating||0))+' · '+review.text;
+        card.append(snippet);
+      });
+    }).catch(()=>{});
     const title=document.createElement('h3'); title.textContent=product.title;
     const desc=document.createElement('p'); desc.textContent=product.description||'';
     const details=document.createElement('p'); details.className='product-details'; details.textContent=product.details||'';
@@ -152,6 +166,15 @@ function renderFavorites(){
   const saved=products.filter(p=>favoriteIds.has(String(p.id)));
   if(!saved.length){root.textContent='Пока ничего не сохранено. Нажмите ♡ у понравившегося товара.';return;}
   saved.forEach(p=>{const row=document.createElement('div');row.className='cart-line';const name=document.createElement('span');name.textContent=p.title+' · '+money(p.price);const remove=document.createElement('button');remove.type='button';remove.textContent='Убрать';remove.addEventListener('click',()=>{favoriteIds.delete(String(p.id));localStorage.setItem('caseLabFavorites',JSON.stringify([...favoriteIds]));renderProducts();renderFavorites();});row.append(name,remove);root.append(row);});
+}
+async function saveAbandonedCartSnapshot(){
+  const initData=await telegramInitData(2500);if(!initData)return;
+  const items=Object.entries(cart).filter(([,quantity])=>quantity>0).map(([id,quantity])=>({id,quantity}));
+  fetch('/api/cart/snapshot',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData},body:JSON.stringify({items})}).catch(error=>console.warn('Cart snapshot not saved',error));
+}
+function scheduleCartSnapshot(){
+  if(cartSaveTimer)window.clearTimeout(cartSaveTimer);
+  cartSaveTimer=window.setTimeout(saveAbandonedCartSnapshot,1200);
 }
 function renderCart() {
   const root=byId('cart-items'); root.replaceChildren();
@@ -196,6 +219,7 @@ function renderCart() {
   byId('loyalty-note').textContent=settings.loyalty_discount_percent>0?(loyalty.qualified?'Ваша скидка постоянного клиента: '+loyalty.discount_percent+'% после '+loyalty.completed_orders+' готовых заказов.':'Скидка постоянного клиента '+settings.loyalty_discount_percent+'% действует после '+settings.loyalty_min_orders+' готовых заказов.'):'Программа скидок постоянным клиентам пока выключена.';
   byId('payment-online').disabled=!settings.online_payment_enabled;
   if(!settings.online_payment_enabled) byId('payment-online').textContent='Онлайн-оплата (пока не подключена)';
+  scheduleCartSnapshot();
 }
 async function loadLoyalty() {
   const initData=await telegramInitData();

@@ -28,6 +28,10 @@ from aiogram.types import (
 
 from app.database import init_db, close_db, create_order, get_orders, set_status, get_customer_orders, get_customer_profile, get_order_stats, search_orders, _get_pool
 from app.security import parse_and_validate_init_data
+from app.engagement import (
+    router as engagement_router, init_engagement_db, attach_referral,
+    award_order_rewards, send_abandoned_cart_reminders,
+)
 from app.commerce import (
     router as commerce_router, init_commerce_db, get_active_products,
     get_store_config, get_promo_discount, consume_promo, register_customer,
@@ -206,16 +210,21 @@ admin_states = {}
 
 
 def admin_tools_keyboard():
+    """Compact, thumb-friendly admin controls for Telegram on phones."""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(
-            text="🖥 Открыть админ-приложение",
+            text="🖥 ОТКРЫТЬ АДМИН-ПАНЕЛЬ",
             web_app=WebAppInfo(url=STORE_URL + "/admin"),
         )],
-        [InlineKeyboardButton(text="📦 Заказы", callback_data="adm:orders")],
-        [InlineKeyboardButton(text="🖼 Фотографии товаров", callback_data="adm:products")],
-        [InlineKeyboardButton(text="🎟 Промокоды", callback_data="adm:promos")],
-        [InlineKeyboardButton(text="📊 Статистика", callback_data="adm:stats")],
-        [InlineKeyboardButton(text="📣 Рассылка клиентам", callback_data="adm:broadcast")],
+        [
+            InlineKeyboardButton(text="📦 Заказы", callback_data="adm:orders"),
+            InlineKeyboardButton(text="📊 Статистика", callback_data="adm:stats"),
+        ],
+        [
+            InlineKeyboardButton(text="🖼 Товары и фото", callback_data="adm:products"),
+            InlineKeyboardButton(text="🎟 Промокоды", callback_data="adm:promos"),
+        ],
+        [InlineKeyboardButton(text="📣 Рассылка", callback_data="adm:broadcast")],
         [InlineKeyboardButton(text="✖ Закрыть", callback_data="adm:cancel")],
     ])
 
@@ -459,6 +468,8 @@ async def start(message: Message):
         message.from_user.first_name,
     )
     payload = (message.text or "").partition(" ")[2].strip()
+    if payload.startswith("ref_"):
+        await attach_referral(message.from_user.id, payload[4:])
     if payload == "support":
         support_waiting.add(message.from_user.id)
     text = (
@@ -617,6 +628,8 @@ async def update_order_status(callback: CallbackQuery):
 
     try:
         updated_order = await set_status(order_id, status)
+        if updated_order and status == "Передан клиенту":
+            await award_order_rewards(order_id)
         if updated_order and updated_order.get("telegram_user_id") and bot:
             try:
                 await bot.send_message(
@@ -705,6 +718,8 @@ async def unknown_text(message: Message):
 async def lifespan(app: FastAPI):
     await init_db()
     await init_commerce_db()
+    await init_engagement_db()
+    reminder_task = None
     if bot:
         try:
             await bot.set_my_short_description(BOT_SHORT_DESCRIPTION)
@@ -743,9 +758,25 @@ async def lifespan(app: FastAPI):
     else:
         logger.error("BOT_TOKEN is missing; Telegram webhook is disabled.")
 
+    async def abandoned_cart_worker():
+        while True:
+            try:
+                await send_abandoned_cart_reminders(bot)
+            except Exception:
+                logger.exception("Abandoned-cart reminder worker failed")
+            await asyncio.sleep(300)
+
+    if bot:
+        reminder_task = asyncio.create_task(abandoned_cart_worker())
     try:
         yield
     finally:
+        if reminder_task:
+            reminder_task.cancel()
+            try:
+                await reminder_task
+            except asyncio.CancelledError:
+                pass
         if bot:
             await bot.session.close()
         await close_db()
@@ -753,6 +784,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="CASE LAB GIFTS", lifespan=lifespan)
 app.include_router(commerce_router)
+app.include_router(engagement_router)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 
@@ -919,6 +951,9 @@ async def order_api(request: Request):
     if order.get("telegram_user_id") != auth["user"]["id"]:
         raise HTTPException(409, "Этот номер заказа уже использован. Обновите магазин.")
     if order.get("_created"):
+        # The cart reminder is cleared only after a successfully persisted order.
+        async with _get_pool().acquire() as db:
+            await db.execute("DELETE FROM abandoned_carts WHERE telegram_user_id=$1", auth["user"]["id"])
         if promo_code:
             await consume_promo(promo_code)
         await notify_admins(order)
@@ -1090,6 +1125,8 @@ async def admin_update(order_id: int, request: Request):
     updated = await set_status(order_id, status)
     if not updated:
         raise HTTPException(404, "Заказ не найден")
+    if status == "Передан клиенту":
+        await award_order_rewards(order_id)
     if updated.get("telegram_user_id") and bot:
         try:
             await bot.send_message(

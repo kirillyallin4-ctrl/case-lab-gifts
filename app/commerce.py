@@ -16,14 +16,20 @@ router = APIRouter()
 STATUSES = {"Новый", "Подтверждён", "Готовится", "Готов к выдаче", "Передан клиенту", "Отменён"}
 
 
+def configured_admin_ids():
+    """Return all Telegram admins configured for bot and Mini App access."""
+    raw_ids = os.getenv("ADMIN_IDS", "") + "," + os.getenv("EXTRA_ADMIN_IDS", "")
+    return {
+        int(value) for value in raw_ids.replace(" ", "").split(",")
+        if value.isdigit()
+    }
+
+
 def require_admin(request: Request):
     # Prefer signed Telegram Mini App identity. Never expose ADMIN_KEY to browser code.
     init_data = request.headers.get("x-telegram-init-data", "")
     auth = parse_and_validate_init_data(init_data, os.getenv("BOT_TOKEN", ""))
-    admin_ids = {
-        int(value) for value in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",")
-        if value.isdigit()
-    }
+    admin_ids = configured_admin_ids()
     if auth and int(auth.get("user", {}).get("id", 0)) in admin_ids:
         return
     # Keep the server-to-server key path for trusted integrations.
