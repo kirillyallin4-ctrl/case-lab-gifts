@@ -78,19 +78,12 @@ ORDER_STATUSES = {
 
 
 def main_menu(user_id: int) -> ReplyKeyboardMarkup:
+    # Reply-keyboard buttons only send text. Fully interactive Mini Apps must
+    # be opened from an inline WebApp button or the bot menu button so Telegram
+    # supplies the signed initData required by checkout and the customer account.
     rows = [
-        [
-            KeyboardButton(
-                text="🛍 Открыть магазин",
-                web_app=WebAppInfo(url=STORE_URL),
-            )
-        ],
-        [
-            KeyboardButton(
-                text="👤 Личный кабинет",
-                web_app=WebAppInfo(url=STORE_URL + "/account"),
-            )
-        ],
+        [KeyboardButton(text="🛍 Открыть магазин")],
+        [KeyboardButton(text="👤 Личный кабинет")],
         [KeyboardButton(text="📩 Связаться с продавцом")],
         [KeyboardButton(text="ℹ️ Помощь")],
     ]
@@ -118,6 +111,29 @@ def store_inline_keyboard() -> InlineKeyboardMarkup:
                 web_app=WebAppInfo(url=STORE_URL + "/account"),
             )],
         ]
+    )
+
+
+@dp.message(F.text == "🛍 Открыть магазин")
+async def open_store(message: Message):
+    await message.answer(
+        "🛍 Открой магазин кнопкой ниже. Она запускает полноценное Mini App с авторизацией Telegram:",
+        reply_markup=store_inline_keyboard(),
+    )
+
+
+@dp.message(F.text == "👤 Личный кабинет")
+async def open_account(message: Message):
+    await message.answer(
+        "👤 Открой личный кабинет кнопкой ниже:",
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[[
+                InlineKeyboardButton(
+                    text="👤 Открыть личный кабинет",
+                    web_app=WebAppInfo(url=STORE_URL + "/account"),
+                )
+            ]]
+        ),
     )
 
 
