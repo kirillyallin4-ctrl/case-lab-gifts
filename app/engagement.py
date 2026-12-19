@@ -62,7 +62,7 @@ async def init_engagement_db():
                 id BIGSERIAL PRIMARY KEY,
                 product_id TEXT NOT NULL REFERENCES products(id),
                 telegram_user_id BIGINT NOT NULL,
-                order_id BIGINT NOT NULL REFERENCES orders(id),
+                order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
                 rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
                 review_text TEXT NOT NULL DEFAULT '',
                 approved BOOLEAN NOT NULL DEFAULT FALSE,
