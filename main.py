@@ -2,6 +2,7 @@ import os
 import asyncio
 import logging
 import hashlib
+import hmac
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, HTTPException
@@ -22,8 +23,8 @@ from aiogram.types import (
     MenuButtonWebApp,
 )
 
-from app.database import init_db, close_db, create_order, get_orders, set_status
-from app.security import validate_init_data
+from app.database import init_db, close_db, create_order, get_orders, set_status, get_customer_orders, get_order_stats, search_orders, get_customer_ids
+from app.security import parse_and_validate_init_data
 
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
@@ -227,7 +228,16 @@ async def update_order_status(callback: CallbackQuery):
         return await callback.answer("Некорректная команда.", show_alert=True)
 
     try:
-        await set_status(order_id, status)
+        updated_order = await set_status(order_id, status)
+        if updated_order and updated_order.get("telegram_user_id") and bot:
+            try:
+                await bot.send_message(
+                    updated_order["telegram_user_id"],
+                    f"📦 Статус вашего заказа #{order_id} изменён: {status}.\n"
+                    "Спасибо, что выбрали CASE LAB GIFTS!",
+                )
+            except Exception:
+                logger.exception("Could not notify customer about order %s", order_id)
         if callback.message:
             current_text = callback.message.text or ""
             lines = current_text.splitlines()
@@ -377,15 +387,25 @@ async def order_api(request: Request):
     if not init_data:
         logger.warning("Order rejected: Telegram initData is missing.")
         raise HTTPException(403, "Откройте магазин через кнопку в Telegram")
-    if not validate_init_data(init_data, BOT_TOKEN):
-        logger.warning("Order rejected: Telegram initData signature is invalid.")
-        raise HTTPException(403, "Не удалось подтвердить Telegram. Закройте и заново откройте магазин через бота.")
+    auth = parse_and_validate_init_data(init_data, BOT_TOKEN)
+    if not auth:
+        logger.warning("Order rejected: Telegram initData signature or auth_date is invalid.")
+        raise HTTPException(403, "Авторизация Telegram устарела или недействительна. Закройте магазин и откройте его заново через бота.")
 
     name = str(data.get("name", "")).strip()[:100]
     phone = str(data.get("phone", "")).strip()[:40]
     items = data.get("items", [])
     if not name or not phone or not isinstance(items, list) or not items:
         raise HTTPException(400, "Заполните имя, телефон и корзину")
+    fulfillment = str(data.get("fulfillment", "Самовывоз")).strip()
+    if fulfillment not in {"Самовывоз", "Доставка"}:
+        raise HTTPException(400, "Выберите корректный способ получения")
+    address = str(data.get("address", "")).strip()[:500]
+    if fulfillment == "Доставка" and len(address) < 8:
+        raise HTTPException(400, "Для доставки укажите полный адрес")
+    request_id = str(data.get("request_id", "")).strip()
+    if not request_id or len(request_id) > 80:
+        raise HTTPException(400, "Обновите страницу магазина и повторите заказ")
 
     allowed = {
         "Подарочный набор (чехол + брелок)": 1500,
@@ -413,10 +433,17 @@ async def order_api(request: Request):
         phone,
         ", ".join(clean),
         total,
-        str(data.get("fulfillment", "Самовывоз"))[:40],
-        str(data.get("address", "")).strip()[:500],
+        fulfillment[:40],
+        address,
+        telegram_user_id=auth["user"]["id"],
+        request_id=request_id,
     )
-    await notify_admins(order)
+    if order is None:
+        raise HTTPException(500, "Не удалось сохранить заказ")
+    if order.get("telegram_user_id") != auth["user"]["id"]:
+        raise HTTPException(409, "Этот номер заказа уже использован. Обновите магазин.")
+    if order.get("created_at") and order.get("id"):
+        await notify_admins(order)
     return {
         "ok": True,
         "order_id": order["id"],
@@ -425,12 +452,57 @@ async def order_api(request: Request):
     }
 
 
+@app.get("/api/orders/mine")
+async def customer_orders(request: Request):
+    init_data = request.headers.get("x-telegram-init-data", "")
+    auth = parse_and_validate_init_data(init_data, BOT_TOKEN)
+    if not auth:
+        raise HTTPException(403, "Откройте магазин через Telegram")
+    orders = await get_customer_orders(auth["user"]["id"])
+    return {"orders": orders}
+
+
+def require_admin(request: Request):
+    admin_key = os.getenv("ADMIN_KEY", "")
+    if not admin_key or not hmac.compare_digest(request.headers.get("x-admin-key", ""), admin_key):
+        raise HTTPException(401, "Нет доступа")
+
+
 @app.get("/api/admin/orders")
 async def admin_orders(request: Request):
-    admin_key = os.getenv("ADMIN_KEY", "")
-    if not admin_key or request.headers.get("x-admin-key", "") != admin_key:
-        raise HTTPException(401, "Нет доступа")
-    return {"orders": await get_orders(100)}
+    require_admin(request)
+    query = str(request.query_params.get("q", "")).strip()[:100]
+    status = str(request.query_params.get("status", "")).strip() or None
+    if status and status not in {"Новый", "Подтверждён", "Выполняется", "Готов", "Отменён"}:
+        raise HTTPException(400, "Некорректный фильтр статуса")
+    return {"orders": await search_orders(query, status, 100)}
+
+
+@app.get("/api/admin/stats")
+async def admin_stats(request: Request):
+    require_admin(request)
+    return await get_order_stats()
+
+
+@app.post("/api/admin/broadcast")
+async def admin_broadcast(request: Request):
+    require_admin(request)
+    if not bot:
+        raise HTTPException(503, "Telegram-бот не настроен")
+    payload = await request.json()
+    message_text = str(payload.get("message", "")).strip()
+    if not message_text or len(message_text) > 3500:
+        raise HTTPException(400, "Введите сообщение до 3500 символов")
+    sent = 0
+    failed = 0
+    for user_id in await get_customer_ids():
+        try:
+            await bot.send_message(user_id, message_text)
+            sent += 1
+        except Exception:
+            failed += 1
+            logger.exception("Broadcast failed for customer %s", user_id)
+    return {"ok": True, "sent": sent, "failed": failed}
 
 
 @app.patch("/api/admin/orders/{order_id}")
