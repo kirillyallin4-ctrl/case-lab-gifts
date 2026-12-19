@@ -1,230 +1,221 @@
 'use strict';
 
-const products = [
-  { title: 'Подарочный набор (чехол + брелок)', price: 1500, desc: 'Стильный набор для подарка', art: '🎁' },
-  { title: 'Чехол для AirPods', price: 1200, desc: 'Аккуратная защита на каждый день', art: '🎧' },
-  { title: 'Чехол на iPhone', price: 1000, desc: 'Минималистичный дизайн', art: '📱' },
-  { title: 'Набор наклеек', price: 1000, desc: 'Детали, которые выделяют', art: '✨' }
-];
-
-const cart = Object.create(null);
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-if (tg) {
-  tg.ready();
-  tg.expand();
-}
+if (tg) { tg.ready(); tg.expand(); }
 
-const money = value => Number(value).toLocaleString('ru-RU') + ' ₽';
 const byId = id => document.getElementById(id);
-const form = byId('checkout');
-const notice = byId('notice');
+const money = value => Number(value || 0).toLocaleString('ru-RU') + ' ₽';
+const cart = Object.create(null);
+let products = [];
+let settings = {delivery_fee:0,free_delivery_threshold:0,delivery_enabled:true,online_payment_enabled:false};
+let promo = null;
 let checkoutInProgress = false;
-const newRequestId = () => (window.crypto && crypto.randomUUID)
-  ? crypto.randomUUID()
-  : 'req-' + Date.now() + '-' + Math.random().toString(16).slice(2);
 let pendingRequestId = newRequestId();
 
-function showNotice(message, isError) {
-  notice.textContent = message;
-  notice.classList.toggle('error', Boolean(isError));
-  notice.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+function newRequestId() {
+  return window.crypto && crypto.randomUUID
+    ? crypto.randomUUID()
+    : 'req-' + Date.now() + '-' + Math.random().toString(16).slice(2);
 }
-
-function render() {
-  byId('products').innerHTML = products.map((product, index) =>
-    '<article class="product">' +
-      '<div class="art">' + product.art + '</div>' +
-      '<h3>' + product.title + '</h3>' +
-      '<p>' + product.desc + '</p>' +
-      '<div class="price-row"><span class="price">' + money(product.price) + '</span>' +
-      '<button class="add" type="button" data-add="' + index + '">＋ В корзину</button></div>' +
-    '</article>'
-  ).join('');
-
-  const lines = Object.keys(cart).filter(key => cart[key] > 0);
-  byId('cart-count').textContent = lines.reduce((sum, key) => sum + cart[key], 0);
-  byId('cart-items').innerHTML = lines.length ? lines.map(key =>
-    '<div class="cart-line"><span>' + products[key].title + ' × ' + cart[key] + '</span>' +
-    '<span><b>' + money(products[key].price * cart[key]) + '</b> ' +
-    '<button type="button" data-remove="' + key + '" aria-label="Убрать один товар">−</button></span></div>'
-  ).join('') : 'Добавь товары из каталога';
-
-  byId('total').textContent = money(lines.reduce((sum, key) =>
-    sum + products[key].price * cart[key], 0
-  ));
+function showNotice(message, error=false) {
+  const box=byId('notice'); box.textContent=message; box.classList.toggle('error',Boolean(error));
 }
-
-byId('products').addEventListener('click', event => {
-  const button = event.target.closest('[data-add]');
-  if (!button) return;
-  const index = Number(button.dataset.add);
-  if (!Number.isInteger(index) || !products[index]) return;
-  cart[index] = (cart[index] || 0) + 1;
-  notice.textContent = '';
-  render();
-});
-
-byId('cart-items').addEventListener('click', event => {
-  const button = event.target.closest('[data-remove]');
-  if (!button) return;
-  const index = button.dataset.remove;
-  if (!Object.prototype.hasOwnProperty.call(cart, index)) return;
-  cart[index] -= 1;
-  if (cart[index] <= 0) delete cart[index];
-  render();
-});
-
-async function getTelegramInitData(timeoutMs = 1500) {
-  const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
-    const webApp = window.Telegram && window.Telegram.WebApp;
-    if (webApp && typeof webApp.initData === 'string' && webApp.initData.length > 0) {
-      return webApp.initData;
-    }
-    await new Promise(resolve => setTimeout(resolve, 150));
+async function telegramInitData(timeoutMs=1800) {
+  const started=Date.now();
+  while(Date.now()-started<timeoutMs) {
+    const data=window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData;
+    if(typeof data==='string' && data.length) return data;
+    await new Promise(resolve=>setTimeout(resolve,150));
   }
   return '';
 }
-
-function showOpenBotLink() {
-  const link = document.createElement('a');
-  link.href = 'https://t.me/caselab_shop_bot?start=shop';
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  link.textContent = 'Открыть бота в Telegram';
-  notice.append(' ', link);
+function getSubtotal() {
+  return Object.entries(cart).reduce((sum,[id,qty])=>{
+    const product=products.find(item=>item.id===id);
+    return sum+(product?product.price*qty:0);
+  },0);
 }
-
-async function submitOrder(event) {
-  if (event) event.preventDefault();
-  if (checkoutInProgress) return;
-
-  if (!form.reportValidity()) return;
-
-  const lines = Object.keys(cart).filter(key => cart[key] > 0);
-  if (!lines.length) {
-    showNotice('Сначала добавьте хотя бы один товар в корзину.', true);
-    return;
-  }
-
-  const webApp = window.Telegram && window.Telegram.WebApp
-    ? window.Telegram.WebApp
-    : null;
-  const initData = await getTelegramInitData();
-
-  if (!initData) {
-    showNotice('Не удалось получить авторизацию Telegram. Откройте магазин кнопкой «Магазин» в чате с ботом или через меню бота.', true);
-    showOpenBotLink();
-    if (webApp && typeof webApp.showAlert === 'function') {
-      webApp.showAlert('Для оформления заказа откройте магазин из меню или кнопки в чате с @caselab_shop_bot.');
-    }
-    return;
-  }
-
-  const data = new FormData(form);
-  const payload = {
-    name: String(data.get('name') || '').trim(),
-    phone: String(data.get('phone') || '').trim(),
-    fulfillment: String(data.get('fulfillment') || 'Самовывоз'),
-    address: String(data.get('address') || '').trim(),
-    request_id: pendingRequestId,
-    items: lines.map(key => ({
-      title: products[key].title,
-      quantity: cart[key]
-    }))
-  };
-
-  const button = form.querySelector('button[type="submit"]');
-  checkoutInProgress = true;
-  button.disabled = true;
-  button.textContent = 'Отправляем заказ…';
-  showNotice('Отправляем заказ. Не закрывайте магазин…', false);
-
-  try {
-    const response = await fetch('/api/orders', {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': initData
-      },
-      body: JSON.stringify(payload)
+function getDeliveryFee() {
+  if(!byId('fulfillment') || byId('fulfillment').value!=='Доставка') return 0;
+  if(!settings.delivery_enabled) return 0;
+  const subtotal=getSubtotal();
+  if(settings.free_delivery_threshold>0 && subtotal>=settings.free_delivery_threshold) return 0;
+  return settings.delivery_fee;
+}
+function createPhotoGallery(images,title) {
+  const gallery=document.createElement('div'); gallery.className='product-gallery';
+  if(Array.isArray(images) && images.length) {
+    images.slice(0,6).forEach((src,index)=>{
+      const img=document.createElement('img'); img.src=src; img.alt=title+' · фото '+(index+1);
+      img.loading='lazy'; img.addEventListener('click',()=>window.open(src,'_blank','noopener,noreferrer'));
+      gallery.append(img);
     });
-
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const message = result.detail ||
-        (response.status === 403
-          ? 'Не удалось подтвердить Telegram. Закройте магазин и откройте его заново через кнопку в боте.'
-          : 'Сервер не принял заказ. Код ошибки: ' + response.status);
-      throw new Error(message);
-    }
-
-    showNotice('Заказ №' + result.order_id + ' принят! Администратор свяжется с вами.', false);
-    pendingRequestId = newRequestId();
-    Object.keys(cart).forEach(key => delete cart[key]);
-    form.reset();
-    render();
-    if (webApp && typeof webApp.showAlert === 'function') {
-      webApp.showAlert('Заказ №' + result.order_id + ' принят!');
-    }
-  } catch (error) {
-    showNotice(error && error.message
-      ? error.message
-      : 'Не удалось отправить заказ. Проверьте интернет и попробуйте ещё раз.', true);
-  } finally {
-    checkoutInProgress = false;
-    button.disabled = false;
-    button.textContent = 'Оформить заказ';
+  } else {
+    const placeholder=document.createElement('div'); placeholder.className='photo-placeholder';
+    placeholder.textContent='Фотография товара будет добавлена продавцом';
+    gallery.append(placeholder);
+  }
+  return gallery;
+}
+function renderProducts() {
+  const root=byId('products'); root.replaceChildren();
+  if(!products.length) {
+    const empty=document.createElement('p'); empty.textContent='Каталог пока пуст. Загляните позже.'; root.append(empty); return;
+  }
+  products.forEach(product=>{
+    const card=document.createElement('article'); card.className='product';
+    card.append(createPhotoGallery(product.images,product.title));
+    const title=document.createElement('h3'); title.textContent=product.title;
+    const desc=document.createElement('p'); desc.textContent=product.description||'';
+    const details=document.createElement('p'); details.className='product-details'; details.textContent=product.details||'';
+    const bottom=document.createElement('div'); bottom.className='price-row';
+    const price=document.createElement('span'); price.className='price'; price.textContent=money(product.price);
+    const add=document.createElement('button'); add.type='button'; add.className='add'; add.dataset.add=product.id; add.textContent='＋ В корзину';
+    bottom.append(price,add); card.append(title,desc,details,bottom); root.append(card);
+  });
+}
+function renderCart() {
+  const root=byId('cart-items'); root.replaceChildren();
+  const lines=Object.entries(cart).filter(([,qty])=>qty>0);
+  let count=0;
+  if(!lines.length) {
+    const empty=document.createElement('span'); empty.textContent='Добавьте товары из каталога'; root.append(empty);
+  } else {
+    lines.forEach(([id,qty])=>{
+      const product=products.find(item=>item.id===id); if(!product) return;
+      count+=qty;
+      const line=document.createElement('div'); line.className='cart-line';
+      const name=document.createElement('span'); name.textContent=product.title+' × '+qty;
+      const right=document.createElement('span');
+      const price=document.createElement('b'); price.textContent=money(product.price*qty);
+      const remove=document.createElement('button'); remove.type='button'; remove.dataset.remove=id; remove.textContent='−';
+      right.append(price,remove); line.append(name,right); root.append(line);
+    });
+  }
+  byId('cart-count').textContent=String(count);
+  const subtotal=getSubtotal(), discount=promo?promo.discount:0, delivery=getDeliveryFee();
+  byId('subtotal').textContent=money(subtotal);
+  byId('discount-total').textContent='− '+money(discount);
+  byId('delivery-total').textContent=money(delivery);
+  byId('total').textContent=money(Math.max(0,subtotal-discount)+delivery);
+  if(promo) byId('promo-result').textContent='Промокод '+promo.code+' применён: скидка '+money(discount);
+  const address=byId('address');
+  const needsAddress=byId('fulfillment').value==='Доставка';
+  address.required=needsAddress;
+  address.disabled=!needsAddress;
+  address.placeholder=needsAddress?'Полный адрес доставки (обязательно)':'Адрес не требуется при самовывозе';
+  byId('delivery-note').textContent=!settings.delivery_enabled?'Доставка сейчас недоступна.':(settings.free_delivery_threshold>0?'Бесплатная доставка от '+money(settings.free_delivery_threshold):'');
+  byId('payment-online').disabled=!settings.online_payment_enabled;
+  if(!settings.online_payment_enabled) byId('payment-online').textContent='Онлайн-оплата (пока не подключена)';
+}
+async function loadStore() {
+  try {
+    const [catalog,config]=await Promise.all([
+      fetch('/api/products',{cache:'no-store'}),
+      fetch('/api/store/settings',{cache:'no-store'})
+    ]);
+    if(!catalog.ok || !config.ok) throw new Error('Сервер магазина временно недоступен');
+    const productData=await catalog.json(); settings=await config.json();
+    products=Array.isArray(productData.products)?productData.products:[];
+    renderProducts(); renderCart();
+    byId('support-link').href=settings.support_url;
+    byId('support-link').textContent='Связаться с продавцом';
+  } catch(error) {
+    showNotice(error.message||'Не удалось загрузить каталог. Обновите страницу.',true);
   }
 }
-
-// Handle both tapping the visible button and submitting the form from the keyboard.
-// The in-progress guard prevents the two browser events from sending duplicate orders.
-form.elements.fulfillment.addEventListener('change', () => {
-  const addressField = form.elements.address;
-  const needsAddress = form.elements.fulfillment.value === 'Доставка';
-  addressField.required = needsAddress;
-  addressField.placeholder = needsAddress ? 'Полный адрес доставки (обязательно)' : 'Адрес или комментарий';
+byId('products').addEventListener('click',event=>{
+  const button=event.target.closest('[data-add]'); if(!button) return;
+  const id=button.dataset.add;
+  if(!products.some(item=>item.id===id)) return;
+  cart[id]=(cart[id]||0)+1; promo=null; byId('promo-result').textContent=''; renderCart();
 });
-form.addEventListener('submit', submitOrder);
-
-window.addEventListener('error', () => {
-  showNotice('Не удалось загрузить часть магазина. Закройте окно и откройте магазин заново через бота.', true);
+byId('cart-items').addEventListener('click',event=>{
+  const button=event.target.closest('[data-remove]'); if(!button) return;
+  const id=button.dataset.remove; if(!cart[id]) return;
+  cart[id]-=1; if(cart[id]<=0) delete cart[id];
+  promo=null; byId('promo-result').textContent=''; renderCart();
 });
-
-
+byId('fulfillment').addEventListener('change',()=>{
+  promo=null; byId('promo-result').textContent=''; renderCart();
+});
+byId('apply-promo').addEventListener('click',async()=>{
+  const code=byId('promo-code').value.trim().toUpperCase();
+  const subtotal=getSubtotal();
+  if(!code){promo=null;byId('promo-result').textContent='Введите промокод.';renderCart();return;}
+  if(subtotal<=0){byId('promo-result').textContent='Сначала добавьте товары в корзину.';return;}
+  const initData=await telegramInitData();
+  if(!initData){byId('promo-result').textContent='Откройте магазин через Telegram.';return;}
+  const params=new URLSearchParams({code,subtotal:String(subtotal)});
+  try {
+    const response=await fetch('/api/promo/validate?'+params,{headers:{'X-Telegram-Init-Data':initData},cache:'no-store'});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(result.detail||'Промокод не принят');
+    promo=result; renderCart();
+  } catch(error) { promo=null; byId('promo-result').textContent=error.message; renderCart(); }
+});
 async function loadMyOrders() {
-  const target = byId('my-orders');
-  if (!target) return;
-  const initData = await getTelegramInitData();
-  if (!initData) {
-    target.textContent = 'Откройте магазин через Telegram, чтобы увидеть свои заказы.';
-    return;
-  }
-  target.textContent = 'Загрузка заказов…';
+  const target=byId('my-orders'); target.textContent='Загрузка…';
+  const initData=await telegramInitData();
+  if(!initData){target.textContent='Откройте магазин из чата с ботом, чтобы посмотреть свои заказы.';return;}
   try {
-    const response = await fetch('/api/orders/mine', {
-      cache: 'no-store',
-      headers: { 'X-Telegram-Init-Data': initData }
+    const response=await fetch('/api/orders/mine',{cache:'no-store',headers:{'X-Telegram-Init-Data':initData}});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.detail||'Не удалось загрузить заказы');
+    target.replaceChildren();
+    if(!data.orders||!data.orders.length){target.textContent='У вас пока нет заказов.';return;}
+    data.orders.forEach(order=>{
+      const card=document.createElement('article');card.className='order-history-card';
+      const title=document.createElement('b');title.textContent='Заказ #'+order.id+' · '+order.status;
+      const items=document.createElement('p');items.textContent=order.items;
+      const total=document.createElement('p');total.textContent='Итого: '+money(order.total);
+      const status=document.createElement('p');status.textContent='Оплата: '+(order.payment_status==='paid'?'получена':(order.payment_status||'по договорённости'));
+      const date=document.createElement('small');date.textContent=order.created_at?new Date(order.created_at).toLocaleString('ru-RU'):'';
+      card.append(title,items,total,status,date);target.append(card);
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.detail || 'Не удалось загрузить заказы');
-    target.textContent = '';
-    if (!data.orders || !data.orders.length) {
-      target.textContent = 'У вас пока нет заказов.';
-      return;
-    }
-    data.orders.forEach(order => {
-      const row = document.createElement('p');
-      row.textContent = 'Заказ #' + order.id + ' · ' + order.status + ' · ' + money(order.total);
-      target.append(row);
-    });
-  } catch (error) {
-    target.textContent = error.message || 'Ошибка загрузки заказов';
-  }
+  } catch(error){target.textContent=error.message||'Ошибка загрузки заказов';}
 }
-const historyButton = byId('load-my-orders');
-if (historyButton) historyButton.addEventListener('click', loadMyOrders);
+byId('load-my-orders').addEventListener('click',loadMyOrders);
 
-render();
+const form=byId('checkout');
+form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(checkoutInProgress || !form.reportValidity()) return;
+  const lines=Object.entries(cart).filter(([,qty])=>qty>0);
+  if(!lines.length){showNotice('Сначала добавьте товар в корзину.',true);return;}
+  const fulfillment=byId('fulfillment').value;
+  if(fulfillment==='Доставка'&&!settings.delivery_enabled){showNotice('Доставка сейчас недоступна.',true);return;}
+  const initData=await telegramInitData();
+  if(!initData){showNotice('Не удалось подтвердить Telegram. Закройте магазин и откройте его заново через кнопку в чате с ботом.',true);return;}
+  const data=new FormData(form);
+  const payload={
+    name:String(data.get('name')||'').trim(),
+    phone:String(data.get('phone')||'').trim(),
+    fulfillment,
+    address:String(data.get('address')||'').trim(),
+    promo_code:promo?promo.code:'',
+    payment_method:String(data.get('payment_method')||'manual'),
+    request_id:pendingRequestId,
+    items:lines.map(([id,quantity])=>({id,quantity}))
+  };
+  const button=form.querySelector('button[type="submit"]');
+  checkoutInProgress=true;button.disabled=true;button.textContent='Отправляем заказ…';
+  try {
+    const response=await fetch('/api/orders',{
+      method:'POST',cache:'no-store',
+      headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData},
+      body:JSON.stringify(payload)
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(result.detail||'Ошибка оформления заказа: '+response.status);
+    if(result.payment_url){window.location.assign(result.payment_url);return;}
+    showNotice('Заказ №'+result.order_id+' принят. К оплате: '+money(result.total)+'. Продавец свяжется с вами.');
+    pendingRequestId=newRequestId();Object.keys(cart).forEach(id=>delete cart[id]);
+    promo=null;byId('promo-code').value='';byId('promo-result').textContent='';
+    form.reset();renderCart();
+    if(tg&&typeof tg.showAlert==='function')tg.showAlert('Заказ №'+result.order_id+' принят!');
+  } catch(error){showNotice(error.message||'Не удалось отправить заказ. Проверьте интернет и повторите попытку.',true);}
+  finally{checkoutInProgress=false;button.disabled=false;button.textContent='Оформить заказ';}
+});
+window.addEventListener('error',()=>showNotice('Не удалось загрузить часть магазина. Перезапустите магазин из чата с ботом.',true));
+loadStore();

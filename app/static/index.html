@@ -1,1 +1,53 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#100d12"><title>CASE LAB GIFTS</title><link rel="stylesheet" href="/static/style.css?v=checkout3"><script src="https://telegram.org/js/telegram-web-app.js"></script></head><body><main class="wrap"><header><div class="logo">CL</div><div><h1>CASE LAB GIFTS</h1><p>Подарки, которые запоминаются ♡</p></div></header><section class="hero"><span>КОЛЛЕКЦИЯ ПОДАРКОВ</span><h2>Подарки<br>с характером</h2><p>Стильные наборы и приятные мелочи для особенных людей.</p><a href="#catalog" class="primary">Перейти в каталог</a></section><div class="section-head" id="catalog"><h2>Каталог</h2><span>CASE LAB</span></div><section id="products" class="products"></section><section class="cart-panel"><div class="section-head"><h2>Корзина</h2><b id="cart-count">0</b></div><div id="cart-items" class="cart-items">Добавь товары из каталога</div><div class="total">Итого <strong id="total">0 ₽</strong></div><form id="checkout"><h3>Оформление заказа</h3><input name="name" placeholder="Ваше имя" required maxlength="100"><input name="phone" placeholder="Телефон" required type="tel" maxlength="40"><select name="fulfillment"><option>Самовывоз</option><option>Доставка</option></select><textarea name="address" placeholder="Адрес или комментарий"></textarea><button class="primary" type="submit">Оформить заказ</button><p class="hint">Оплата согласовывается с администратором после подтверждения заказа.</p></form><div id="notice" role="status" aria-live="polite"></div></section><section class="cart-panel"><div class="section-head"><h2>Мои заказы</h2><button class="add" id="load-my-orders" type="button">Показать</button></div><div id="my-orders" class="cart-items">Откройте магазин через Telegram, чтобы посмотреть историю заказов.</div></section><footer>CASE LAB GIFTS · Подарки, которые запоминаются</footer></main><script src="/static/app.js?v=customer-history1" defer></script></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#100d12">
+  <title>CASE LAB GIFTS</title>
+  <link rel="stylesheet" href="/static/style.css?v=store-features-1">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<main class="wrap">
+  <header><div class="logo">CL</div><div><h1>CASE LAB GIFTS</h1><p>Подарки, которые запоминаются ♡</p></div></header>
+  <section class="hero"><span>КОЛЛЕКЦИЯ ПОДАРКОВ</span><h2>Подарки<br>с характером</h2><p>Стильные наборы и приятные мелочи для особенных людей.</p><a href="#catalog" class="primary">Перейти в каталог</a></section>
+  <div class="section-head" id="catalog"><h2>Каталог</h2><span>CASE LAB</span></div>
+  <section id="products" class="products"><p>Загружаем каталог…</p></section>
+  <section class="cart-panel">
+    <div class="section-head"><h2>Корзина</h2><b id="cart-count">0</b></div>
+    <div id="cart-items" class="cart-items">Добавьте товары из каталога</div>
+    <div class="totals">
+      <div><span>Товары</span><b id="subtotal">0 ₽</b></div>
+      <div><span>Скидка</span><b id="discount-total">− 0 ₽</b></div>
+      <div><span>Доставка</span><b id="delivery-total">0 ₽</b></div>
+      <div class="total"><strong>Итого</strong><strong id="total">0 ₽</strong></div>
+    </div>
+    <form id="checkout">
+      <h3>Оформление заказа</h3>
+      <input name="name" placeholder="Ваше имя" required maxlength="100">
+      <input name="phone" placeholder="Телефон" required type="tel" maxlength="40">
+      <select id="fulfillment" name="fulfillment"><option>Самовывоз</option><option>Доставка</option></select>
+      <textarea id="address" name="address" placeholder="Адрес не требуется при самовывозе" disabled maxlength="500"></textarea>
+      <p class="hint" id="delivery-note"></p>
+      <div class="promo-row"><input id="promo-code" placeholder="Промокод" maxlength="32"><button class="add" id="apply-promo" type="button">Применить</button></div>
+      <p class="hint" id="promo-result" aria-live="polite"></p>
+      <label for="payment-method">Способ оплаты</label>
+      <select id="payment-method" name="payment_method">
+        <option value="manual">По договорённости с продавцом</option>
+        <option id="payment-online" value="online" disabled>Онлайн-оплата (пока не подключена)</option>
+      </select>
+      <button class="primary" type="submit">Оформить заказ</button>
+      <p class="hint">Оплата по договорённости доступна всегда. Онлайн-оплата появится после подключения платёжного аккаунта.</p>
+    </form>
+    <div id="notice" role="status" aria-live="polite"></div>
+  </section>
+  <section class="cart-panel">
+    <div class="section-head"><h2>Личный кабинет</h2><button class="add" id="load-my-orders" type="button">Мои заказы</button></div>
+    <div id="my-orders" class="cart-items">Нажмите «Мои заказы», чтобы увидеть историю покупок и статусы.</div>
+    <a id="support-link" class="support-link" href="https://t.me/caselab_shop_bot?start=support" target="_blank" rel="noopener noreferrer">Связаться с продавцом</a>
+  </section>
+  <footer>CASE LAB GIFTS · Подарки, которые запоминаются</footer>
+</main>
+<script src="/static/app.js?v=store-features-1" defer></script>
+</body></html>

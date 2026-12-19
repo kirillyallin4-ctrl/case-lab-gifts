@@ -23,8 +23,14 @@ from aiogram.types import (
     MenuButtonWebApp,
 )
 
-from app.database import init_db, close_db, create_order, get_orders, set_status, get_customer_orders, get_order_stats, search_orders, get_customer_ids
+from app.database import init_db, close_db, create_order, get_orders, set_status, get_customer_orders, get_order_stats, search_orders
 from app.security import parse_and_validate_init_data
+from app.commerce import (
+    router as commerce_router, init_commerce_db, get_active_products,
+    get_store_config, get_promo_discount, consume_promo, register_customer,
+    set_customer_subscription, get_subscriber_ids, create_yookassa_payment,
+    online_payment_is_configured,
+)
 
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
@@ -78,6 +84,7 @@ def main_menu(user_id: int) -> ReplyKeyboardMarkup:
                 web_app=WebAppInfo(url=STORE_URL),
             )
         ],
+        [KeyboardButton(text="📩 Связаться с продавцом")],
         [KeyboardButton(text="ℹ️ Помощь")],
     ]
     if user_id in ADMIN_IDS:
@@ -143,8 +150,19 @@ def format_order(order: dict) -> str:
     )
 
 
+support_waiting = set()
+
+
 @dp.message(CommandStart())
 async def start(message: Message):
+    await register_customer(
+        message.from_user.id,
+        message.from_user.username,
+        message.from_user.first_name,
+    )
+    payload = (message.text or "").partition(" ")[2].strip()
+    if payload == "support":
+        support_waiting.add(message.from_user.id)
     text = (
         "🎁 CASE LAB GIFTS — ПОДАРКИ, КОТОРЫЕ ВЫЗЫВАЮТ ЭМОЦИИ!\n\n"
         "Не знаешь, что подарить близкому человеку? Мы уже всё придумали за тебя! ❤️\n\n"
@@ -161,10 +179,32 @@ async def start(message: Message):
         "CASE LAB GIFTS — маленькие детали, большие эмоции! ❤️"
     )
     await message.answer(text, reply_markup=main_menu(message.from_user.id))
+    if payload == "support":
+        await message.answer("Напишите одним сообщением, чем помочь. Я передам его продавцу.")
     await message.answer(
         "🛍 Нажми кнопку ниже, чтобы открыть магазин внутри Telegram:",
         reply_markup=store_inline_keyboard(),
     )
+
+
+@dp.message(Command("subscribe"))
+async def subscribe_cmd(message: Message):
+    await set_customer_subscription(message.from_user.id, True)
+    await register_customer(message.from_user.id, message.from_user.username, message.from_user.first_name)
+    await message.answer("Вы подписаны на новости и акции CASE LAB GIFTS.")
+
+
+@dp.message(Command("unsubscribe"))
+async def unsubscribe_cmd(message: Message):
+    await set_customer_subscription(message.from_user.id, False)
+    await message.answer("Рассылка отключена. Вернуть её можно командой /subscribe.")
+
+
+@dp.message(Command("support"))
+@dp.message(F.text == "📩 Связаться с продавцом")
+async def support_cmd(message: Message):
+    support_waiting.add(message.from_user.id)
+    await message.answer("Напишите одним сообщением, чем помочь. Я передам его продавцу.")
 
 
 @dp.message(Command("help"))
@@ -277,6 +317,32 @@ async def notify_admins(order: dict):
 
 @dp.message(F.text)
 async def unknown_text(message: Message):
+    if message.from_user.id in ADMIN_IDS and message.reply_to_message and message.text:
+        import re
+        match = re.search(r"CLIENT_ID:(\d+)", message.reply_to_message.text or "")
+        if match and bot:
+            try:
+                await bot.send_message(int(match.group(1)), "Ответ продавца:\n" + message.text)
+                await message.answer("Ответ отправлен клиенту.")
+            except Exception:
+                logger.exception("Could not send support reply")
+                await message.answer("Не удалось отправить ответ клиенту.")
+            return
+    if message.from_user.id in support_waiting and message.text:
+        support_waiting.discard(message.from_user.id)
+        forwarded = 0
+        for admin_id in ADMIN_IDS:
+            try:
+                await bot.send_message(
+                    admin_id,
+                    "📩 Сообщение от клиента " + (message.from_user.full_name or "") + "\n"
+                    + "CLIENT_ID:" + str(message.from_user.id) + "\n\n" + message.text[:3000],
+                )
+                forwarded += 1
+            except Exception:
+                logger.exception("Could not forward support message to admin %s", admin_id)
+        await message.answer("Сообщение передано продавцу." if forwarded else "Продавец временно недоступен. Попробуйте позже.")
+        return
     await message.answer(
         "Выбери действие с помощью кнопок ниже. Если меню пропало, отправь /start.",
         reply_markup=main_menu(message.from_user.id),
@@ -286,6 +352,7 @@ async def unknown_text(message: Message):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    await init_commerce_db()
     if bot:
         try:
             await bot.set_my_short_description(BOT_SHORT_DESCRIPTION)
@@ -333,6 +400,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="CASE LAB GIFTS", lifespan=lifespan)
+app.include_router(commerce_router)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 
@@ -391,6 +459,7 @@ async def order_api(request: Request):
     if not auth:
         logger.warning("Order rejected: Telegram initData signature or auth_date is invalid.")
         raise HTTPException(403, "Авторизация Telegram устарела или недействительна. Закройте магазин и откройте его заново через бота.")
+    await register_customer(auth["user"]["id"], auth["user"].get("username"), auth["user"].get("first_name"))
 
     name = str(data.get("name", "")).strip()[:100]
     phone = str(data.get("phone", "")).strip()[:40]
@@ -407,27 +476,48 @@ async def order_api(request: Request):
     if not request_id or len(request_id) > 80:
         raise HTTPException(400, "Обновите страницу магазина и повторите заказ")
 
-    allowed = {
-        "Подарочный набор (чехол + брелок)": 1500,
-        "Чехол для AirPods": 1200,
-        "Чехол на iPhone": 1000,
-        "Набор наклеек": 1000,
-    }
+    products = await get_active_products()
+    by_id = {product["id"]: product for product in products}
+    by_title = {product["title"]: product for product in products}
     clean = []
-    total = 0
+    subtotal = 0
     for item in items:
         if not isinstance(item, dict):
             raise HTTPException(400, "Некорректный товар в корзине")
-        title = str(item.get("title", ""))
+        product = by_id.get(str(item.get("id") or item.get("product_id") or ""))
+        if product is None:
+            product = by_title.get(str(item.get("title", "")))
+        if not product:
+            raise HTTPException(400, "Товар больше недоступен. Обновите каталог.")
         try:
-            quantity = max(1, min(20, int(item.get("quantity", 1))))
+            quantity = int(item.get("quantity", 1))
         except (ValueError, TypeError):
             raise HTTPException(400, "Некорректное количество")
-        if title not in allowed:
-            raise HTTPException(400, "Неизвестный товар")
-        total += allowed[title] * quantity
-        clean.append(f"{title} × {quantity}")
+        if quantity < 1 or quantity > 20:
+            raise HTTPException(400, "Количество товара должно быть от 1 до 20")
+        subtotal += int(product["price"]) * quantity
+        clean.append(f'{product["title"]} × {quantity}')
 
+    config = await get_store_config()
+    if fulfillment == "Доставка" and not config["delivery_enabled"]:
+        raise HTTPException(400, "Доставка временно недоступна")
+    delivery_fee = config["delivery_fee"] if fulfillment == "Доставка" else 0
+    threshold = config["free_delivery_threshold"]
+    if fulfillment == "Доставка" and threshold > 0 and subtotal >= threshold:
+        delivery_fee = 0
+
+    promo_code = str(data.get("promo_code", "")).strip().upper()[:32]
+    promo = await get_promo_discount(promo_code, subtotal) if promo_code else None
+    if promo_code and not promo:
+        raise HTTPException(400, "Промокод недействителен или условия не выполнены")
+    discount = int(promo["discount"]) if promo else 0
+    total = max(0, subtotal - discount) + delivery_fee
+
+    payment_method = str(data.get("payment_method", "manual")).strip()
+    if payment_method not in {"manual", "online"}:
+        raise HTTPException(400, "Выберите корректный способ оплаты")
+    if payment_method == "online" and not online_payment_is_configured():
+        raise HTTPException(503, "Онлайн-оплата ещё не подключена. Выберите оплату по договорённости.")
     order = await create_order(
         name,
         phone,
@@ -437,18 +527,36 @@ async def order_api(request: Request):
         address,
         telegram_user_id=auth["user"]["id"],
         request_id=request_id,
+        subtotal=subtotal,
+        discount=discount,
+        delivery_fee=delivery_fee,
+        promo_code=promo_code or None,
+        payment_method=payment_method,
     )
     if order is None:
         raise HTTPException(500, "Не удалось сохранить заказ")
     if order.get("telegram_user_id") != auth["user"]["id"]:
         raise HTTPException(409, "Этот номер заказа уже использован. Обновите магазин.")
     if order.get("_created"):
+        if promo_code:
+            await consume_promo(promo_code)
         await notify_admins(order)
+    payment_url = None
+    if payment_method == "online":
+        try:
+            payment = await create_yookassa_payment(order["id"], order["total"])
+            payment_url = payment["payment_url"]
+        except Exception:
+            logger.exception("Could not create online payment for order %s", order["id"])
     return {
         "ok": True,
         "order_id": order["id"],
-        "total": total,
-        "message": "Заказ принят. Администратор свяжется с вами для подтверждения и оплаты.",
+        "total": order["total"],
+        "subtotal": order.get("subtotal", subtotal),
+        "discount": order.get("discount", discount),
+        "delivery_fee": order.get("delivery_fee", delivery_fee),
+        "payment_url": payment_url,
+        "message": "Заказ принят. Администратор свяжется с вами для подтверждения и оплаты." if not payment_url else "Перенаправляем на безопасную страницу оплаты.",
     }
 
 
@@ -495,7 +603,7 @@ async def admin_broadcast(request: Request):
         raise HTTPException(400, "Введите сообщение до 3500 символов")
     sent = 0
     failed = 0
-    for user_id in await get_customer_ids():
+    for user_id in await get_subscriber_ids():
         try:
             await bot.send_message(user_id, message_text)
             sent += 1

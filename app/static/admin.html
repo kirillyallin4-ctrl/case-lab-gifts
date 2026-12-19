@@ -1,8 +1,45 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CASE LAB GIFTS · Админ</title><link rel="stylesheet" href="/static/style.css?v=admin2"></head>
-<body><main class="wrap"><header><div class="logo">CL</div><div><h1>CASE LAB GIFTS</h1><p>Панель администратора</p></div></header>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CASE LAB GIFTS · Админ</title><link rel="stylesheet" href="/static/style.css?v=admin-features-1"></head>
+<body><main class="wrap">
+<header><div class="logo">CL</div><div><h1>CASE LAB GIFTS</h1><p>Панель администратора</p></div></header>
 <section class="cart-panel"><h2>Вход администратора</h2><p>Введите ADMIN_KEY из переменных окружения Render.</p><input id="key" type="password" placeholder="ADMIN_KEY" autocomplete="current-password"><button class="primary" id="load">Открыть панель</button><div id="error" role="status"></div></section>
-<section class="cart-panel"><h2>Статистика</h2><div id="stats">Загрузите панель для просмотра статистики.</div></section>
-<section class="cart-panel"><h2>Заказы</h2><div class="products"><input id="search" placeholder="Поиск: номер, имя или телефон"><select id="status"><option value="">Все статусы</option><option>Новый</option><option>Подтверждён</option><option>Выполняется</option><option>Готов</option><option>Отменён</option></select></div><button class="primary" id="refresh">Обновить заказы</button><div id="orders"></div></section>
-<section class="cart-panel"><h2>Рассылка клиентам</h2><textarea id="broadcast-message" maxlength="3500" placeholder="Текст сообщения клиентам"></textarea><button class="primary" id="broadcast">Отправить подписчикам</button><p class="hint">Сообщение получат клиенты, которые ранее оформляли заказ и запускали бота.</p><div id="broadcast-result" role="status"></div></section>
-</main><script src="/static/admin.js?v=admin-dashboard2" defer></script></body></html>
+<section class="cart-panel"><h2>Статистика продаж</h2><div id="stats">Загрузите панель для просмотра статистики.</div></section>
+<section class="cart-panel"><h2>Заказы</h2><div class="admin-search"><input id="search" placeholder="Поиск: номер, имя или телефон"><select id="status"><option value="">Все статусы</option><option>Новый</option><option>Подтверждён</option><option>Выполняется</option><option>Готов</option><option>Отменён</option></select></div><button class="primary" id="refresh">Обновить заказы</button><div id="orders"></div></section>
+<section class="cart-panel">
+  <div class="section-head"><h2>Каталог товаров</h2><span>УПРАВЛЕНИЕ</span></div>
+  <div id="product-list">Откройте панель для загрузки товаров.</div>
+  <form id="product-form" onsubmit="return false">
+    <h3 id="product-form-title">Новый товар</h3><input id="product-id" type="hidden">
+    <input id="product-title" placeholder="Название товара" maxlength="120" required>
+    <textarea id="product-description" placeholder="Краткое описание" maxlength="1000"></textarea>
+    <textarea id="product-details" placeholder="Характеристики и комплектация" maxlength="1500"></textarea>
+    <input id="product-price" type="number" min="1" max="1000000" placeholder="Цена, ₽" required>
+    <label>Фотографии товара (до 6 шт.)<input id="product-images" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+    <div id="image-previews" class="image-previews"></div><small id="image-count">Фотографий: 0 / 6</small>
+    <label class="inline-label"><input id="product-active" type="checkbox" checked> Показывать в магазине</label>
+    <div class="admin-actions"><button class="primary" id="save-product" type="button">Сохранить товар</button><button class="add" id="reset-product" type="button">Очистить форму</button></div>
+    <p id="product-result" role="status"></p>
+  </form>
+</section>
+<section class="cart-panel">
+  <h2>Промокоды и скидки</h2>
+  <div id="promo-list"></div>
+  <form id="promo-form" onsubmit="return false">
+    <input id="promo-new-code" placeholder="Промокод, например GIFT10" maxlength="32">
+    <div class="admin-search"><input id="promo-percent" type="number" min="0" max="100" placeholder="Скидка, %"><input id="promo-amount" type="number" min="0" placeholder="Или скидка, ₽"></div>
+    <input id="promo-min-total" type="number" min="0" placeholder="Минимальная сумма заказа, ₽">
+    <input id="promo-max-uses" type="number" min="1" placeholder="Максимум применений (пусто = без лимита)">
+    <button class="primary" id="save-promo" type="button">Создать промокод</button><p id="promo-result" role="status"></p>
+  </form>
+</section>
+<section class="cart-panel">
+  <h2>Доставка и оплата</h2>
+  <label class="inline-label"><input id="delivery-enabled" type="checkbox" checked> Доставка доступна</label>
+  <label>Стоимость доставки, ₽<input id="delivery-fee" type="number" min="0"></label>
+  <label>Бесплатная доставка от суммы, ₽ (0 = отключена)<input id="free-delivery-threshold" type="number" min="0"></label>
+  <button class="primary" id="save-delivery">Сохранить настройки доставки</button><p id="delivery-result" role="status"></p>
+  <div class="payment-note"><b>Онлайн-оплата</b><p id="payment-status">Проверка настройки ЮKassa…</p><small>URL уведомлений для ЮKassa: <span id="payment-webhook-url"></span></small><p class="hint">Для включения нужны YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY в Render, затем настройте этот webhook в кабинете ЮKassa.</p></div>
+</section>
+<section class="cart-panel"><h2>Рассылка клиентам</h2><textarea id="broadcast-message" maxlength="3500" placeholder="Текст сообщения клиентам"></textarea><button class="primary" id="broadcast">Отправить подписчикам</button><p class="hint">Рассылка получает только пользователей, которые запустили бота и не отключили сообщения командой /unsubscribe.</p><div id="broadcast-result" role="status"></div></section>
+</main><script src="/static/admin.js?v=admin-features-1" defer></script></body></html>

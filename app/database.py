@@ -70,19 +70,20 @@ def _get_pool():
     return _pool
 
 
-async def create_order(name, phone, items, total, fulfillment, address, telegram_user_id=None, request_id=None):
+async def create_order(name, phone, items, total, fulfillment, address, telegram_user_id=None, request_id=None, subtotal=None, discount=0, delivery_fee=0, promo_code=None, payment_method='manual'):
     async with _get_pool().acquire() as db:
         row = await db.fetchrow(
-            """INSERT INTO orders(customer_name, phone, items, total, fulfillment, address, telegram_user_id, request_id)
-               VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+            """INSERT INTO orders(customer_name, phone, items, total, fulfillment, address, telegram_user_id, request_id, subtotal, discount, delivery_fee, promo_code, payment_method)
+               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
                ON CONFLICT (request_id) WHERE request_id IS NOT NULL DO NOTHING
-               RETURNING id, customer_name, phone, items, total, fulfillment, address, status, created_at, telegram_user_id""",
-            name, phone, items, total, fulfillment, address, telegram_user_id, request_id
+               RETURNING id, customer_name, phone, items, total, fulfillment, address, status, created_at, telegram_user_id, subtotal, discount, delivery_fee, promo_code, payment_method, payment_status""",
+            name, phone, items, total, fulfillment, address, telegram_user_id, request_id,
+            int(total if subtotal is None else subtotal), int(discount), int(delivery_fee), promo_code, payment_method
         )
         created = row is not None
         if row is None and request_id:
             row = await db.fetchrow(
-                "SELECT id, customer_name, phone, items, total, fulfillment, address, status, created_at, telegram_user_id FROM orders WHERE request_id=$1",
+                "SELECT id, customer_name, phone, items, total, fulfillment, address, status, created_at, telegram_user_id, subtotal, discount, delivery_fee, promo_code, payment_method, payment_status FROM orders WHERE request_id=$1",
                 request_id,
             )
     result = dict(row) if row else None
@@ -115,7 +116,7 @@ async def get_order(order_id):
 async def get_customer_orders(telegram_user_id, limit=50):
     async with _get_pool().acquire() as db:
         rows = await db.fetch(
-            "SELECT id, items, total, fulfillment, address, status, created_at FROM orders WHERE telegram_user_id=$1 ORDER BY created_at DESC LIMIT $2",
+            "SELECT id, items, total, subtotal, discount, delivery_fee, promo_code, fulfillment, address, status, payment_status, created_at FROM orders WHERE telegram_user_id=$1 ORDER BY created_at DESC LIMIT $2",
             telegram_user_id, limit,
         )
     return [dict(row) for row in rows]
