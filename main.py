@@ -3,9 +3,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from aiogram import Bot, Dispatcher
+from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
-from aiogram.types import Message, WebAppInfo, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import Message, WebAppInfo, ReplyKeyboardMarkup, KeyboardButton
 from app.database import init_db, close_db, create_order, get_orders, set_status
 from app.security import validate_init_data
 
@@ -15,28 +15,39 @@ WEBAPP_URL=os.getenv("WEBAPP_URL","").rstrip("/")
 bot=Bot(BOT_TOKEN) if BOT_TOKEN else None
 dp=Dispatcher()
 
+def main_menu(user_id:int):
+    rows=[]
+    if WEBAPP_URL.startswith("https://"):
+        rows.append([KeyboardButton(text="🛍 Открыть магазин",web_app=WebAppInfo(url=WEBAPP_URL))])
+    else:
+        rows.append([KeyboardButton(text="🛍 Магазин скоро откроется")])
+    rows.append([KeyboardButton(text="ℹ️ Помощь")])
+    if user_id in ADMIN_IDS:
+        rows.append([KeyboardButton(text="📦 Заказы")])
+    return ReplyKeyboardMarkup(keyboard=rows,resize_keyboard=True,persistent=True)
+
 @dp.message(CommandStart())
 async def start(message:Message):
     text="🎁 CASE LAB GIFTS — ПОДАРКИ, КОТОРЫЕ ВЫЗЫВАЮТ ЭМОЦИИ!\n\nНе знаешь, что подарить близкому человеку? Мы уже всё придумали за тебя! ❤️\n\n✨ У нас ты найдёшь:\n🎁 Стильные и оригинальные подарочные наборы.\n🍫 Вкусные сладости и приятные сюрпризы.\n🎀 Эстетичное оформление, которое приятно дарить.\n💝 Индивидуальную комплектацию под твой вкус и бюджет.\n\n💰 Подарки от 1 000 до 2 000 ₽\n🚚 Доставка и самовывоз.\n\nНе трать время на поиски идеального подарка. Выбирай готовый набор или собери свой!\n\n🔥 Подари не просто коробку, а настоящие эмоции!\n\n👇 Нажми «Открыть магазин», выбирай свой идеальный подарок и оформляй заказ!\n\nCASE LAB GIFTS — маленькие детали, большие эмоции! ❤️"
-    if WEBAPP_URL.startswith("https://"):
-        kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Открыть магазин",web_app=WebAppInfo(url=WEBAPP_URL))]])
-        await message.answer(text,reply_markup=kb)
-    else:
-        await message.answer(text+"\n\nМагазин ещё настраивается.")
+    if not WEBAPP_URL.startswith("https://"):
+        text += "\\n\\nМагазин ещё настраивается."
+    await message.answer(text,reply_markup=main_menu(message.from_user.id))
 
 @dp.message(Command("help"))
+@dp.message(F.text == "ℹ️ Помощь")
 async def help_cmd(message:Message):
-    await message.answer("Команды: /start — магазин; /help — помощь; /admin — последние заказы (администратор).")
+    await message.answer("🛍 Чтобы оформить заказ, нажми «Открыть магазин», выбери товары и заполни данные для доставки или самовывоза. Если нужна помощь с заказом, дождись связи администратора.")
 
 @dp.message(Command("admin"))
+@dp.message(F.text == "📦 Заказы")
 async def admin(message:Message):
     if message.from_user.id not in ADMIN_IDS:
         return await message.answer("Доступ запрещён.")
     orders=await get_orders(20)
     if not orders:
-        return await message.answer("Пока заказов нет.")
+        return await message.answer("Пока заказов нет.",reply_markup=main_menu(message.from_user.id))
     for o in orders:
-        await message.answer(f"Заказ #{o['id']}\n{o['customer_name']} · {o['phone']}\n{o['items']}\nСумма: {o['total']} ₽\nПолучение: {o['fulfillment']}\nАдрес: {o['address'] or '—'}\nСтатус: {o['status']}")
+        await message.answer(f"🛍 Заказ #{o['id']}\\nИмя: {o['customer_name']}\\nТелефон: {o['phone']}\\nТовары: {o['items']}\\nСумма: {o['total']} ₽\\nПолучение: {o['fulfillment']}\\nАдрес: {o['address'] or '—'}\\nСтатус: {o['status']}",reply_markup=main_menu(message.from_user.id))
 
 async def notify_admins(o):
     if not bot: return
