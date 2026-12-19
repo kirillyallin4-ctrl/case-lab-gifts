@@ -17,6 +17,9 @@ dp=Dispatcher()
 logger=logging.getLogger(__name__)
 BOT_POLLING_ACTIVE=False
 
+BOT_SHORT_DESCRIPTION="Подарочные наборы, сладости и стильное оформление. Собери подарок под свой вкус и бюджет!"
+BOT_DESCRIPTION="🎁 CASE LAB GIFTS — подарки, которые вызывают эмоции!\n\nСтильные подарочные наборы, сладости и приятные сюрпризы, красивое оформление и индивидуальная комплектация под твой вкус и бюджет.\n\n💰 Подарки от 1 000 до 2 000 ₽\n🚚 Доставка и самовывоз.\n\nВыбирай готовый набор или собери свой и радуй близких!"
+
 async def bot_polling_loop(stop_event:asyncio.Event):
     global BOT_POLLING_ACTIVE
     while not stop_event.is_set():
@@ -92,6 +95,13 @@ async def notify_admins(o):
 @asynccontextmanager
 async def lifespan(app:FastAPI):
     await init_db()
+    if bot:
+        try:
+            await bot.set_my_short_description(BOT_SHORT_DESCRIPTION)
+            await bot.set_my_description(BOT_DESCRIPTION)
+            logger.info("Telegram profile descriptions updated.")
+        except Exception:
+            logger.exception("Could not update Telegram profile descriptions.")
     stop_event=asyncio.Event()
     task=asyncio.create_task(bot_polling_loop(stop_event)) if bot else None
     if not bot:
