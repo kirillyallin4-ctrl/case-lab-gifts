@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from aiogram import Bot, Dispatcher
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, WebAppInfo, InlineKeyboardMarkup, InlineKeyboardButton
-from app.database import init_db, create_order, get_orders, set_status
+from app.database import init_db, close_db, create_order, get_orders, set_status
 from app.security import validate_init_data
 
 BOT_TOKEN=os.getenv("BOT_TOKEN","").strip()
@@ -55,6 +55,7 @@ async def lifespan(app:FastAPI):
         try: await task
         except asyncio.CancelledError: pass
     if bot: await bot.session.close()
+    await close_db()
 
 app=FastAPI(title="CASE LAB GIFTS",lifespan=lifespan)
 app.mount("/static",StaticFiles(directory="app/static"),name="static")
