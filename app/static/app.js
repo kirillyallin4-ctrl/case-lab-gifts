@@ -21,12 +21,13 @@ function newRequestId() {
 function showNotice(message, error=false) {
   const box=byId('notice'); box.textContent=message; box.classList.toggle('error',Boolean(error));
 }
-async function telegramInitData(timeoutMs=1800) {
+async function telegramInitData(timeoutMs=15000) {
   const started=Date.now();
   while(Date.now()-started<timeoutMs) {
-    const data=window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData;
-    if(typeof data==='string' && data.length) return data;
-    await new Promise(resolve=>setTimeout(resolve,150));
+    const webApp=window.Telegram&&window.Telegram.WebApp;
+    const data=webApp&&webApp.initData;
+    if(typeof data==='string' && data.length>0) return data;
+    await new Promise(resolve=>setTimeout(resolve,200));
   }
   return '';
 }
@@ -119,9 +120,7 @@ async function loadLoyalty() {
   try {
     const response=await fetch('/api/loyalty/status',{cache:'no-store',headers:{'X-Telegram-Init-Data':initData}});
     if(response.ok)loyalty=await response.json();
-  } catch(error) {
-    console.warn('Could not load loyalty status',error);
-  }
+  } catch(error) { console.warn('Could not load loyalty status',error); }
 }
 async function loadStore() {
   try {
@@ -136,9 +135,7 @@ async function loadStore() {
     renderProducts(); renderCart();
     byId('support-link').href=settings.support_url;
     byId('support-link').textContent='Связаться с продавцом';
-  } catch(error) {
-    showNotice(error.message||'Не удалось загрузить каталог. Обновите страницу.',true);
-  }
+  } catch(error) { showNotice(error.message||'Не удалось загрузить каталог. Обновите страницу.',true); }
 }
 byId('products').addEventListener('click',event=>{
   const button=event.target.closest('[data-add]'); if(!button) return;
@@ -152,16 +149,14 @@ byId('cart-items').addEventListener('click',event=>{
   cart[id]-=1; if(cart[id]<=0) delete cart[id];
   promo=null; byId('promo-result').textContent=''; renderCart();
 });
-byId('fulfillment').addEventListener('change',()=>{
-  promo=null; byId('promo-result').textContent=''; renderCart();
-});
+byId('fulfillment').addEventListener('change',()=>{promo=null;byId('promo-result').textContent='';renderCart();});
 byId('apply-promo').addEventListener('click',async()=>{
   const code=byId('promo-code').value.trim().toUpperCase();
   const subtotal=getSubtotal();
   if(!code){promo=null;byId('promo-result').textContent='Введите промокод.';renderCart();return;}
   if(subtotal<=0){byId('promo-result').textContent='Сначала добавьте товары в корзину.';return;}
   const initData=await telegramInitData();
-  if(!initData){byId('promo-result').textContent='Откройте магазин через Telegram.';return;}
+  if(!initData){byId('promo-result').textContent='Telegram не передал данные авторизации. Откройте магазин кнопкой в чате с ботом.';return;}
   const params=new URLSearchParams({code,subtotal:String(subtotal)});
   try {
     const response=await fetch('/api/promo/validate?'+params,{headers:{'X-Telegram-Init-Data':initData},cache:'no-store'});
@@ -171,7 +166,8 @@ byId('apply-promo').addEventListener('click',async()=>{
   } catch(error) { promo=null; byId('promo-result').textContent=error.message; renderCart(); }
 });
 async function loadMyOrders() {
-  const target=byId('my-orders'); target.textContent='Загрузка…';
+  const target=byId('my-orders'); if(!target)return;
+  target.textContent='Загрузка…';
   const initData=await telegramInitData();
   if(!initData){target.textContent='Откройте магазин из чата с ботом, чтобы посмотреть свои заказы.';return;}
   try {
@@ -191,7 +187,6 @@ async function loadMyOrders() {
     });
   } catch(error){target.textContent=error.message||'Ошибка загрузки заказов';}
 }
-// The customer cabinet is a dedicated page at /account.
 
 const form=byId('checkout');
 form.addEventListener('submit',async event=>{
@@ -201,37 +196,45 @@ form.addEventListener('submit',async event=>{
   if(!lines.length){showNotice('Сначала добавьте товар в корзину.',true);return;}
   const fulfillment=byId('fulfillment').value;
   if(fulfillment==='Доставка'&&!settings.delivery_enabled){showNotice('Доставка сейчас недоступна.',true);return;}
-  const initData=await telegramInitData();
-  if(!initData){showNotice('Не удалось подтвердить Telegram. Закройте магазин и откройте его заново через кнопку в чате с ботом.',true);return;}
-  const data=new FormData(form);
-  const payload={
-    name:String(data.get('name')||'').trim(),
-    phone:String(data.get('phone')||'').trim(),
-    fulfillment,
-    address:String(data.get('address')||'').trim(),
-    promo_code:promo?promo.code:'',
-    payment_method:String(data.get('payment_method')||'manual'),
-    request_id:pendingRequestId,
-    items:lines.map(([id,quantity])=>({id,quantity}))
-  };
   const button=form.querySelector('button[type="submit"]');
-  checkoutInProgress=true;button.disabled=true;button.textContent='Отправляем заказ…';
+  checkoutInProgress=true;button.disabled=true;button.textContent='Проверяем Telegram…';
   try {
+    const initData=await telegramInitData(20000);
+    if(!initData)throw new Error('Telegram не передал данные авторизации за 20 секунд. Закройте Mini App и откройте магазин кнопкой «Открыть магазин» в чате с @caselab_shop_bot.');
+    const data=new FormData(form);
+    const payload={
+      name:String(data.get('name')||'').trim(),
+      phone:String(data.get('phone')||'').trim(),
+      fulfillment,
+      address:String(data.get('address')||'').trim(),
+      promo_code:promo?promo.code:'',
+      payment_method:String(data.get('payment_method')||'manual'),
+      request_id:pendingRequestId,
+      items:lines.map(([id,quantity])=>({id,quantity}))
+    };
+    button.textContent='Отправляем заказ…';
     const response=await fetch('/api/orders',{
       method:'POST',cache:'no-store',
       headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData},
       body:JSON.stringify(payload)
     });
     const result=await response.json().catch(()=>({}));
-    if(!response.ok) throw new Error(result.detail||'Ошибка оформления заказа: '+response.status);
-    if(result.payment_url){window.location.assign(result.payment_url);return;}
+    if(!response.ok) {
+      const error=new Error(result.detail||'Ошибка оформления заказа: '+response.status);
+      error.status=response.status;
+      throw error;
+    }
     showNotice('Заказ №'+result.order_id+' принят. К оплате: '+money(result.total)+'. Продавец свяжется с вами.');
     pendingRequestId=newRequestId();Object.keys(cart).forEach(id=>delete cart[id]);
     promo=null;byId('promo-code').value='';byId('promo-result').textContent='';
     form.reset();renderCart();
     if(tg&&typeof tg.showAlert==='function')tg.showAlert('Заказ №'+result.order_id+' принят!');
-  } catch(error){showNotice(error.message||'Не удалось отправить заказ. Проверьте интернет и повторите попытку.',true);}
-  finally{checkoutInProgress=false;button.disabled=false;button.textContent='Оформить заказ';}
+  } catch(error) {
+    console.error('CASE LAB checkout failed',error.status||'network',error.message);
+    showNotice(error.message||'Не удалось отправить заказ. Проверьте интернет и повторите попытку.',true);
+  } finally {
+    checkoutInProgress=false;button.disabled=false;button.textContent='Оформить заказ';
+  }
 });
 window.addEventListener('error',()=>showNotice('Не удалось загрузить часть магазина. Перезапустите магазин из чата с ботом.',true));
 loadStore();
