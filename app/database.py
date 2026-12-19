@@ -139,7 +139,11 @@ async def search_orders(query="", status=None, limit=100):
         rows = await db.fetch(
             """SELECT * FROM orders
                WHERE ($1='' OR customer_name ILIKE '%' || $1 || '%' OR phone ILIKE '%' || $1 || '%' OR CAST(id AS TEXT)=$1)
-                 AND ($2::TEXT IS NULL OR status=$2)
+                 AND (
+                   $2::TEXT IS NULL
+                   OR ($2='Активные' AND status <> 'Отменён')
+                   OR status=$2
+                 )
                ORDER BY id DESC LIMIT $3""",
             query, status, limit,
         )
