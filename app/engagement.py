@@ -109,19 +109,20 @@ async def award_order_rewards(order_id: int):
             if not order or not order["telegram_user_id"] or order["status"] != "Передан клиенту":
                 return False
             user_id = int(order["telegram_user_id"])
-            points = max(1, int(order["total"]) // 100)
-            inserted = await db.fetchrow("""
-                INSERT INTO points_ledger(telegram_user_id,points,reason,source_key)
-                VALUES($1,$2,'Покупка','order:' || $3::text)
-                ON CONFLICT(source_key) DO NOTHING RETURNING id
-            """, user_id, points, int(order_id))
-            if inserted:
-                await db.execute("""
-                    INSERT INTO customer_wallets(telegram_user_id,points)
-                    VALUES($1,$2)
-                    ON CONFLICT(telegram_user_id) DO UPDATE
-                    SET points=customer_wallets.points+EXCLUDED.points,updated_at=NOW()
-                """, user_id, points)
+            points = int(order["total"]) // 100
+            if points > 0:
+                inserted = await db.fetchrow("""
+                    INSERT INTO points_ledger(telegram_user_id,points,reason,source_key)
+                    VALUES($1,$2,'Покупка','order:' || $3::text)
+                    ON CONFLICT(source_key) DO NOTHING RETURNING id
+                """, user_id, points, int(order_id))
+                if inserted:
+                    await db.execute("""
+                        INSERT INTO customer_wallets(telegram_user_id,points)
+                        VALUES($1,$2)
+                        ON CONFLICT(telegram_user_id) DO UPDATE
+                        SET points=customer_wallets.points+EXCLUDED.points,updated_at=NOW()
+                    """, user_id, points)
             referral = await db.fetchrow("""
                 SELECT referrer_user_id FROM customer_referrals
                 WHERE referred_user_id=$1 AND rewarded_at IS NULL FOR UPDATE
