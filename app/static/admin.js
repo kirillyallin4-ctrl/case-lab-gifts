@@ -1,5 +1,5 @@
 'use strict';
-const ADMIN_STATUSES=['Новый','Подтверждён','Выполняется','Готов','Отменён'];
+const ADMIN_STATUSES=['Новый','Подтверждён','Выполняется','Готов','Передан','Отменён'];
 const byId=id=>document.getElementById(id);
 const headers=()=>({'X-Admin-Key':byId('key').value.trim()});
 let editingImages=[];

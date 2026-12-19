@@ -5,7 +5,7 @@
 <header><div class="logo">CL</div><div><h1>CASE LAB GIFTS</h1><p>Панель администратора</p></div></header>
 <section class="cart-panel"><h2>Вход администратора</h2><p>Введите ADMIN_KEY из переменных окружения Render.</p><input id="key" type="password" placeholder="ADMIN_KEY" autocomplete="current-password"><button class="primary" id="load">Открыть панель</button><div id="error" role="status"></div></section>
 <section class="cart-panel"><h2>Статистика продаж</h2><div id="stats">Загрузите панель для просмотра статистики.</div></section>
-<section class="cart-panel"><h2>Заказы</h2><div class="admin-search"><input id="search" placeholder="Поиск: номер, имя или телефон"><select id="status"><option value="">Все статусы</option><option>Новый</option><option>Подтверждён</option><option>Выполняется</option><option>Готов</option><option>Отменён</option></select></div><button class="primary" id="refresh">Обновить заказы</button><div id="orders"></div></section>
+<section class="cart-panel"><h2>Заказы</h2><div class="admin-search"><input id="search" placeholder="Поиск: номер, имя или телефон"><select id="status"><option value="">Все статусы</option><option>Новый</option><option>Подтверждён</option><option>Выполняется</option><option>Готов</option><option>Передан</option><option>Отменён</option></select></div><button class="primary" id="refresh">Обновить заказы</button><div id="orders"></div></section>
 <section class="cart-panel">
   <div class="section-head"><h2>Каталог товаров</h2><span>УПРАВЛЕНИЕ</span></div>
   <div id="product-list">Откройте панель для загрузки товаров.</div>
@@ -46,4 +46,4 @@
   <div class="payment-note"><b>Онлайн-оплата</b><p id="payment-status">Проверка настройки ЮKassa…</p><small>URL уведомлений для ЮKassa: <span id="payment-webhook-url"></span></small><p class="hint">Для включения нужны YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY в Render, затем настройте этот webhook в кабинете ЮKassa.</p></div>
 </section>
 <section class="cart-panel"><h2>Рассылка клиентам</h2><textarea id="broadcast-message" maxlength="3500" placeholder="Текст сообщения клиентам"></textarea><button class="primary" id="broadcast">Отправить подписчикам</button><p class="hint">Рассылка получает только пользователей, которые запустили бота и не отключили сообщения командой /unsubscribe.</p><div id="broadcast-result" role="status"></div></section>
-</main><script src="/static/admin.js?v=admin-features-1" defer></script></body></html>
+</main><script src="/static/admin.js?v=status-delivered-2" defer></script></body></html>

@@ -14,7 +14,7 @@ async function getInitData(timeoutMs=5000){
   return '';
 }
 function statusClass(status){
-  if(status==='Готов')return 'status-done';
+  if(status==='Готов'||status==='Передан')return 'status-done';
   if(status==='Отменён')return 'status-cancel';
   if(status==='Новый')return 'status-new';
   return '';
@@ -67,3 +67,5 @@ async function loadOrders(){
 }
 byId('refresh-orders').addEventListener('click',loadOrders);
 loadOrders();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadOrders();});
+window.setInterval(()=>{if(!document.hidden)loadOrders();},45000);

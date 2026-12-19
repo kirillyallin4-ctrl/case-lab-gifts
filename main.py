@@ -72,6 +72,7 @@ ORDER_STATUSES = {
     "confirm": "Подтверждён",
     "working": "Выполняется",
     "ready": "Готов",
+    "delivered": "Передан",
     "cancel": "Отменён",
 }
 
@@ -139,10 +140,14 @@ def order_status_keyboard(order_id: int) -> InlineKeyboardMarkup:
                     callback_data=f"ost:{order_id}:ready",
                 ),
                 InlineKeyboardButton(
-                    text="❌ Отменить",
-                    callback_data=f"ost:{order_id}:cancel",
+                    text="📬 Передан",
+                    callback_data=f"ost:{order_id}:delivered",
                 ),
             ],
+            [InlineKeyboardButton(
+                text="❌ Отменить",
+                callback_data=f"ost:{order_id}:cancel",
+            )],
         ]
     )
 
@@ -600,7 +605,7 @@ async def admin_orders(request: Request):
     require_admin(request)
     query = str(request.query_params.get("q", "")).strip()[:100]
     status = str(request.query_params.get("status", "")).strip() or None
-    if status and status not in {"Новый", "Подтверждён", "Выполняется", "Готов", "Отменён"}:
+    if status and status not in {"Новый", "Подтверждён", "Выполняется", "Готов", "Передан", "Отменён"}:
         raise HTTPException(400, "Некорректный фильтр статуса")
     return {"orders": await search_orders(query, status, 100)}
 

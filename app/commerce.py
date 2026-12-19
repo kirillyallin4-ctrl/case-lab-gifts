@@ -13,7 +13,7 @@ from app.database import _get_pool
 from app.security import parse_and_validate_init_data
 
 router = APIRouter()
-STATUSES = {"Новый", "Подтверждён", "Выполняется", "Готов", "Отменён"}
+STATUSES = {"Новый", "Подтверждён", "Выполняется", "Готов", "Передан", "Отменён"}
 
 
 def require_admin(request: Request):
