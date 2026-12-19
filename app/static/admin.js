@@ -212,7 +212,7 @@ async function loadReviews(){
       const approve=document.createElement('button');approve.className='primary';approve.textContent='Опубликовать';
       approve.addEventListener('click',async()=>{approve.disabled=true;try{await api('/api/admin/engagement/reviews/'+review.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved:true})});await loadReviews();}catch(e){window.alert(e.message);approve.disabled=false;}});
       const reject=document.createElement('button');reject.className='danger';reject.textContent='Отклонить';
-      reject.addEventListener('click',async()=>{reject.disabled=true;try{await api('/api/admin/engagement/reviews/'+review.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved:false})});await loadReviews();}catch(e){window.alert(e.message);reject.disabled=false;}});
+      reject.addEventListener('click',async()=>{reject.disabled=true;try{await api('/api/admin/engagement/reviews/'+review.id,{method:'DELETE'});await loadReviews();}catch(e){window.alert(e.message);reject.disabled=false;}});
       actions.append(approve,reject);card.append(title,body,actions);root.append(card);
     });
   }catch(e){root.textContent=e.message;}
