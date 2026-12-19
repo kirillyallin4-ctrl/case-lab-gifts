@@ -306,7 +306,7 @@ async def admin_product_photo(message: Message):
         await message.answer("Не удалось сохранить фото. Попробуй отправить JPG до 800 КБ.")
 
 
-@dp.message(F.text)
+@dp.message(F.text, lambda message: message.from_user.id in admin_states)
 async def admin_promo_text(message: Message):
     user_id = message.from_user.id
     state = admin_states.get(user_id)
