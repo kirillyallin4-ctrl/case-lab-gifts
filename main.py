@@ -6,7 +6,7 @@ import hmac
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
@@ -23,7 +23,7 @@ from aiogram.types import (
     MenuButtonWebApp,
 )
 
-from app.database import init_db, close_db, create_order, get_orders, set_status, get_customer_orders, get_customer_profile, get_order_stats, search_orders
+from app.database import init_db, close_db, create_order, get_orders, set_status, get_customer_orders, get_customer_profile, get_order_stats, search_orders, _get_pool
 from app.security import parse_and_validate_init_data
 from app.commerce import (
     router as commerce_router, init_commerce_db, get_active_products,
@@ -424,6 +424,11 @@ async def home():
     return FileResponse("app/static/index.html")
 
 
+@app.head("/")
+async def home_head():
+    return Response(status_code=200)
+
+
 @app.get("/account")
 async def account_page():
     return FileResponse("app/static/account.html")
@@ -436,8 +441,15 @@ async def admin_page():
 
 @app.get("/health")
 async def health():
+    try:
+        async with _get_pool().acquire() as db:
+            await db.fetchval("SELECT 1")
+    except Exception:
+        logger.exception("Health check failed: PostgreSQL is unavailable.")
+        raise HTTPException(503, "Database unavailable")
     return {
         "status": "ok",
+        "database": "ok",
         "bot_configured": bool(BOT_TOKEN),
         "bot_mode": "webhook",
         "webapp_configured": bool(STORE_URL),
