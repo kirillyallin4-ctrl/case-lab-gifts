@@ -514,5 +514,13 @@ async def admin_update(order_id: int, request: Request):
     status = str(payload.get("status", ""))
     if status not in {"Новый", "Подтверждён", "Выполняется", "Готов", "Отменён"}:
         raise HTTPException(400, "Некорректный статус")
-    await set_status(order_id, status)
+    updated = await set_status(order_id, status)
+    if updated and updated.get("telegram_user_id") and bot:
+        try:
+            await bot.send_message(
+                updated["telegram_user_id"],
+                f"📦 Статус вашего заказа #{order_id} изменён: {status}.\nСпасибо, что выбрали CASE LAB GIFTS!",
+            )
+        except Exception:
+            logger.exception("Could not notify customer about order %s", order_id)
     return {"ok": True}
