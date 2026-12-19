@@ -318,10 +318,14 @@ async def update_order_status(callback: CallbackQuery):
             ]
             if not any(line.startswith("Статус:") for line in lines):
                 lines.append(f"Статус: {status}")
-            await callback.message.edit_text(
-                "\n".join(lines),
-                reply_markup=order_status_keyboard(order_id),
-            )
+            updated_text = "\n".join(lines)
+            # Telegram raises BadRequest when both text and markup are unchanged.
+            # A repeated tap on the already-selected status is a valid no-op.
+            if updated_text != current_text:
+                await callback.message.edit_text(
+                    updated_text,
+                    reply_markup=order_status_keyboard(order_id),
+                )
         await callback.answer(f"Статус заказа #{order_id}: {status}")
     except Exception:
         logger.exception("Could not update order %s status", order_id)
