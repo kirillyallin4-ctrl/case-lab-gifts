@@ -17,10 +17,21 @@ STATUSES = {"Новый", "Подтверждён", "Готовится", "Го�
 
 
 def require_admin(request: Request):
+    # Prefer signed Telegram Mini App identity. Never expose ADMIN_KEY to browser code.
+    init_data = request.headers.get("x-telegram-init-data", "")
+    auth = parse_and_validate_init_data(init_data, os.getenv("BOT_TOKEN", ""))
+    admin_ids = {
+        int(value) for value in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",")
+        if value.isdigit()
+    }
+    if auth and int(auth.get("user", {}).get("id", 0)) in admin_ids:
+        return
+    # Keep the server-to-server key path for trusted integrations.
     key = os.getenv("ADMIN_KEY", "")
     supplied = request.headers.get("x-admin-key", "")
-    if not key or not supplied or not __import__("hmac").compare_digest(supplied, key):
-        raise HTTPException(401, "Нет доступа")
+    if key and supplied and __import__("hmac").compare_digest(supplied, key):
+        return
+    raise HTTPException(401, "Нет доступа")
 
 
 def _images(value):
@@ -486,6 +497,90 @@ async def delete_order(order_id: int, request: Request):
     if not row:
         raise HTTPException(404, "Заказ не найден")
     return {"ok": True}
+
+
+@router.get("/api/admin/orders")
+async def admin_orders(request: Request):
+    require_admin(request)
+    async with _get_pool().acquire() as db:
+        rows = await db.fetch("SELECT * FROM orders ORDER BY id DESC LIMIT 100")
+    return {"orders": [dict(row) for row in rows]}
+
+
+@router.get("/api/admin/stats")
+async def admin_stats(request: Request):
+    require_admin(request)
+    async with _get_pool().acquire() as db:
+        row = await db.fetchrow("""
+            SELECT COUNT(*)::INT AS orders_count,
+                   COALESCE(SUM(total) FILTER (WHERE status <> 'Отменён'),0)::BIGINT AS revenue,
+                   COUNT(*) FILTER (WHERE status='Новый')::INT AS new_orders,
+                   COUNT(DISTINCT telegram_user_id) FILTER (WHERE telegram_user_id IS NOT NULL)::INT AS customers
+            FROM orders
+        """)
+        products = await db.fetchval("SELECT COUNT(*) FROM products WHERE active=TRUE")
+        promos = await db.fetchval("SELECT COUNT(*) FROM promo_codes WHERE active=TRUE")
+    return {**dict(row), "active_products": int(products or 0), "active_promos": int(promos or 0)}
+
+
+@router.patch("/api/admin/orders/{order_id}/status")
+async def admin_set_order_status(order_id: int, request: Request):
+    require_admin(request)
+    data = await request.json()
+    status = str(data.get("status", "")).strip()
+    allowed = {"Новый", "Подтверждён", "Готовится", "Готов к выдаче", "Передан клиенту", "Отменён"}
+    if status not in allowed:
+        raise HTTPException(400, "Недопустимый статус заказа")
+    async with _get_pool().acquire() as db:
+        row = await db.fetchrow(
+            "UPDATE orders SET status=$1 WHERE id=$2 RETURNING id,telegram_user_id,total",
+            status, order_id,
+        )
+    if not row:
+        raise HTTPException(404, "Заказ не найден")
+    user_id = row["telegram_user_id"]
+    token = os.getenv("BOT_TOKEN", "")
+    if user_id and token:
+        try:
+            async with httpx.AsyncClient(timeout=8) as client:
+                await client.post(
+                    "https://api.telegram.org/bot" + token + "/sendMessage",
+                    json={"chat_id": user_id, "text": f"📦 Статус вашего заказа #{order_id}: {status}."},
+                )
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Could not notify customer about order %s", order_id)
+    return {"ok": True, "order_id": order_id, "status": status}
+
+
+@router.post("/api/admin/broadcast")
+async def admin_broadcast(request: Request):
+    require_admin(request)
+    data = await request.json()
+    message = str(data.get("message", "")).strip()
+    if not message or len(message) > 3500:
+        raise HTTPException(400, "Текст рассылки должен содержать от 1 до 3500 символов")
+    token = os.getenv("BOT_TOKEN", "")
+    if not token:
+        raise HTTPException(503, "Telegram-бот не настроен")
+    async with _get_pool().acquire() as db:
+        rows = await db.fetch("SELECT telegram_user_id FROM customers WHERE subscribed=TRUE")
+    sent = 0
+    failed = 0
+    async with httpx.AsyncClient(timeout=10) as client:
+        for row in rows:
+            try:
+                response = await client.post(
+                    "https://api.telegram.org/bot" + token + "/sendMessage",
+                    json={"chat_id": row["telegram_user_id"], "text": message},
+                )
+                if response.is_success and response.json().get("ok"):
+                    sent += 1
+                else:
+                    failed += 1
+            except Exception:
+                failed += 1
+    return {"ok": True, "sent": sent, "failed": failed}
 
 
 def online_payment_is_configured():
