@@ -31,7 +31,7 @@ def _order_contains_product(items: str, title: str) -> bool:
     """Match a complete product line in the legacy order-items text."""
     if not items or not title:
         return False
-    pattern = r"(?:^|,\\s*)" + re.escape(title) + r"\\s×\\s[1-9][0-9]*(?:,|$)"
+    pattern = r"(?:^|,\s*)" + re.escape(title) + r"\s×\s[1-9][0-9]*(?:,|$)"
     return re.search(pattern, str(items)) is not None
 
 
