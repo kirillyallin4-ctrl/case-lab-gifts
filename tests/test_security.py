@@ -28,6 +28,12 @@ class TelegramInitDataTests(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result["user"]["id"], 12345)
 
+    def test_telegram_ed25519_signature_field_does_not_break_hmac_validation(self):
+        data = signed_data() + "&signature=telegram-ed25519-signature"
+        result = parse_and_validate_init_data(data, TOKEN)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["user"]["id"], 12345)
+
     def test_expired_data_is_rejected(self):
         result = parse_and_validate_init_data(signed_data(int(time.time()) - 90000), TOKEN)
         self.assertIsNone(result)
