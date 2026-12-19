@@ -70,6 +70,27 @@ byId('cart-items').addEventListener('click', event => {
   render();
 });
 
+async function getTelegramInitData(timeoutMs = 1500) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const webApp = window.Telegram && window.Telegram.WebApp;
+    if (webApp && typeof webApp.initData === 'string' && webApp.initData.length > 0) {
+      return webApp.initData;
+    }
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+  return '';
+}
+
+function showOpenBotLink() {
+  const link = document.createElement('a');
+  link.href = 'https://t.me/caselab_shop_bot?start=shop';
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Открыть бота в Telegram';
+  notice.append(' ', link);
+}
+
 async function submitOrder(event) {
   if (event) event.preventDefault();
   if (checkoutInProgress) return;
@@ -85,14 +106,13 @@ async function submitOrder(event) {
   const webApp = window.Telegram && window.Telegram.WebApp
     ? window.Telegram.WebApp
     : null;
-  const initData = webApp && typeof webApp.initData === 'string'
-    ? webApp.initData
-    : '';
+  const initData = await getTelegramInitData();
 
   if (!initData) {
-    showNotice('Telegram не передал данные запуска. Закройте магазин и откройте его кнопкой «Открыть магазин» в чате с ботом.', true);
+    showNotice('Не удалось получить авторизацию Telegram. Откройте магазин кнопкой «Магазин» в чате с ботом или через меню бота.', true);
+    showOpenBotLink();
     if (webApp && typeof webApp.showAlert === 'function') {
-      webApp.showAlert('Откройте магазин через кнопку в чате с ботом, а не по прямой ссылке.');
+      webApp.showAlert('Для оформления заказа откройте магазин из меню или кнопки в чате с @caselab_shop_bot.');
     }
     return;
   }
