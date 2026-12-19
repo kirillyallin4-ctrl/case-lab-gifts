@@ -231,7 +231,7 @@ async def admin_tools_callback(callback: CallbackQuery):
             await callback.message.edit_text("Управление закрыто.")
         return
     if action == "orders":
-        orders = await get_orders(20)
+        orders = await search_orders("", "Активные", 20)
         await callback.answer()
         if not orders:
             return await callback.message.answer("📦 Пока заказов нет.", reply_markup=admin_tools_keyboard())
