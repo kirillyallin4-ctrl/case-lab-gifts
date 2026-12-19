@@ -40,7 +40,9 @@ from app.commerce import (
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 ADMIN_IDS = {
     int(value)
-    for value in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",")
+    for value in (
+        os.getenv("ADMIN_IDS", "") + "," + os.getenv("EXTRA_ADMIN_IDS", "")
+    ).replace(" ", "").split(",")
     if value.isdigit()
 }
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip().rstrip("/")
