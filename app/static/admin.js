@@ -1,7 +1,12 @@
 'use strict';
 const ADMIN_STATUSES=['Новый','Подтверждён','Готовится','Готов к выдаче','Передан клиенту','Отменён'];
 const byId=id=>document.getElementById(id);
-const headers=()=>({'X-Admin-Key':byId('key').value.trim()});
+const headers=()=>{
+  const telegram=window.Telegram&&window.Telegram.WebApp;
+  if(telegram&&telegram.initData)return {'X-Telegram-Init-Data':telegram.initData};
+  const key=byId('key');
+  return {'X-Admin-Key':key?key.value.trim():''};
+};
 let editingImages=[];
 let productsCache=[];
 async function api(path,options={}) {
@@ -181,6 +186,11 @@ async function loadDashboard(){
   catch(e){message('error',e.message,true);}
 }
 byId('load').addEventListener('click',loadDashboard);
+if(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData){
+  const login=byId('key')&&byId('key').closest('.cart-panel');
+  if(login)login.hidden=true;
+  loadDashboard().catch(e=>message('error',e.message,true));
+}
 byId('refresh').addEventListener('click',loadOrders);
 byId('search').addEventListener('keydown',e=>{if(e.key==='Enter')loadOrders();});
 byId('status').addEventListener('change',loadOrders);
