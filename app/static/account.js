@@ -3,6 +3,20 @@ const tg=window.Telegram&&window.Telegram.WebApp?window.Telegram.WebApp:null;
 if(tg){tg.ready();tg.expand();}
 const byId=id=>document.getElementById(id);
 const money=value=>Number(value||0).toLocaleString('ru-RU')+' ₽';
+document.querySelectorAll('.account-tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    const target=tab.dataset.tab;
+    document.querySelectorAll('.account-tab').forEach(item=>{
+      const active=item===tab;
+      item.classList.toggle('active',active);
+      item.setAttribute('aria-selected',active?'true':'false');
+    });
+    document.querySelectorAll('.account-panel').forEach(panel=>{
+      panel.hidden=panel.id!=='panel-'+target;
+    });
+    if(target==='orders')loadOrders();
+  });
+});
 let loading=false;
 async function getInitData(timeoutMs=15000){
   const started=Date.now();
