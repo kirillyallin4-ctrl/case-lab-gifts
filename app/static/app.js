@@ -1,7 +1,22 @@
 'use strict';
 
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-if (tg) { tg.ready(); tg.expand(); }
+let tg = null;
+
+function getTelegramWebApp() {
+  const webApp = window.Telegram && window.Telegram.WebApp
+    ? window.Telegram.WebApp
+    : null;
+  if (webApp && webApp !== tg) {
+    tg = webApp;
+    if (typeof tg.ready === 'function') tg.ready();
+    if (typeof tg.expand === 'function') tg.expand();
+  }
+  return webApp;
+}
+
+// Initialize immediately when Telegram's SDK is available. The accessor also
+// retries during auth polling in case the SDK bridge becomes ready slightly later.
+getTelegramWebApp();
 
 const byId = id => document.getElementById(id);
 const money = value => Number(value || 0).toLocaleString('ru-RU') + ' ₽';
@@ -24,7 +39,7 @@ function showNotice(message, error=false) {
 async function telegramInitData(timeoutMs=15000) {
   const started=Date.now();
   while(Date.now()-started<timeoutMs) {
-    const webApp=window.Telegram&&window.Telegram.WebApp;
+    const webApp=getTelegramWebApp();
     const data=webApp&&webApp.initData;
     if(typeof data==='string' && data.length>0) return data;
     await new Promise(resolve=>setTimeout(resolve,200));
