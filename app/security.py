@@ -15,9 +15,8 @@ def parse_and_validate_init_data(init_data: str, bot_token: str, max_age_seconds
         if len(data) != len(pairs):
             return None
         received_hash = data.pop("hash", "")
-        # Telegram may include an Ed25519 `signature` field in initData.
-        # It is not part of the bot-token HMAC data-check-string.
-        data.pop("signature", None)
+        # Only `hash` is excluded from the bot-token HMAC data-check-string.
+        # If Telegram supplies `signature`, it remains one of the received fields.
         if not received_hash:
             return None
         data_check_string = "\n".join(f"{key}={value}" for key, value in sorted(data.items()))
