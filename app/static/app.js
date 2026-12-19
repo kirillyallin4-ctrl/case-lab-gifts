@@ -21,6 +21,7 @@ getTelegramWebApp();
 const byId = id => document.getElementById(id);
 const money = value => Number(value || 0).toLocaleString('ru-RU') + ' ₽';
 const cart = Object.create(null);
+const favoriteIds = new Set(JSON.parse(localStorage.getItem('caseLabFavorites')||'[]').map(String));
 let products = [];
 let settings = {delivery_fee:0,free_delivery_threshold:0,delivery_enabled:true,online_payment_enabled:false};
 let promo = null;
@@ -114,6 +115,9 @@ function renderProducts() {
     const details=document.createElement('p'); details.className='product-details'; details.textContent=product.details||'';
     const bottom=document.createElement('div'); bottom.className='price-row';
     const price=document.createElement('span'); price.className='price'; price.textContent=money(product.price);
+    const favorite=document.createElement('button');favorite.type='button';favorite.className='add';favorite.textContent=favoriteIds.has(String(product.id))?'♥ В избранном':'♡ В избранное';
+    favorite.addEventListener('click',()=>{const id=String(product.id);if(favoriteIds.has(id))favoriteIds.delete(id);else favoriteIds.add(id);localStorage.setItem('caseLabFavorites',JSON.stringify([...favoriteIds]));favorite.textContent=favoriteIds.has(id)?'♥ В избранном':'♡ В избранное';renderFavorites();});
+    const stock=document.createElement('p');stock.className='product-details';stock.textContent=Number(product.stock??9999)>0?'В наличии: '+Number(product.stock??9999):'Нет в наличии';
     const add=document.createElement('button');
     add.type='button'; add.className='add'; add.dataset.add=String(product.id);
     add.textContent='＋ В корзину'; add.setAttribute('aria-label','Добавить '+product.title+' в корзину');
@@ -128,8 +132,16 @@ function renderProducts() {
       add.textContent='Добавлено ✓';
       window.setTimeout(()=>{add.textContent='＋ В корзину';},900);
     });
-    bottom.append(price,add); card.append(title,desc,details,bottom); root.append(card);
+    add.disabled=Number(product.stock??9999)<=0;
+    if(add.disabled)add.textContent='Нет в наличии';
+    bottom.append(price,add); card.append(title,desc,details,stock,favorite,bottom); root.append(card);
   });
+}
+function renderFavorites(){
+  const root=byId('favorite-items');if(!root)return;root.replaceChildren();
+  const saved=products.filter(p=>favoriteIds.has(String(p.id)));
+  if(!saved.length){root.textContent='Пока ничего не сохранено. Нажмите ♡ у понравившегося товара.';return;}
+  saved.forEach(p=>{const row=document.createElement('div');row.className='cart-line';const name=document.createElement('span');name.textContent=p.title+' · '+money(p.price);const remove=document.createElement('button');remove.type='button';remove.textContent='Убрать';remove.addEventListener('click',()=>{favoriteIds.delete(String(p.id));localStorage.setItem('caseLabFavorites',JSON.stringify([...favoriteIds]));renderProducts();renderFavorites();});row.append(name,remove);root.append(row);});
 }
 function renderCart() {
   const root=byId('cart-items'); root.replaceChildren();
@@ -198,6 +210,7 @@ async function loadStore() {
     // Показываем каталог сразу: загрузка персональной скидки не должна
     // задерживать отображение товаров, если Telegram долго отдаёт initData.
     renderProducts();
+    renderFavorites();
     renderCart();
     byId('support-link').href=settings.support_url;
     byId('support-link').textContent='Связаться с продавцом';
