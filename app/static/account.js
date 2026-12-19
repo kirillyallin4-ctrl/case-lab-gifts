@@ -18,6 +18,7 @@ document.querySelectorAll('.account-tab').forEach(tab=>{
   });
 });
 let loading=false;
+let reviewProducts=[];
 async function getInitData(timeoutMs=15000){
   const started=Date.now();
   while(Date.now()-started<timeoutMs){
@@ -45,6 +46,22 @@ function renderProfile(profile){
   byId('profile-username').textContent=profile.username?'@'+profile.username:'—';
   byId('profile-telegram-id').textContent=profile.telegram_id?String(profile.telegram_id):'—';
   byId('profile-phone').textContent=profile.phone||'Появится после первого заказа';
+}
+async function loadEngagement(){
+  const initData=await getInitData();if(!initData)return;
+  try{
+    const response=await fetch('/api/engagement/summary',{cache:'no-store',headers:{'X-Telegram-Init-Data':initData}});
+    const data=await response.json().catch(()=>({}));if(!response.ok)return;
+    const root=byId('engagement-card');root.replaceChildren();
+    const title=document.createElement('h2');title.textContent='Бонусный счёт';
+    const points=document.createElement('p');points.textContent=Number(data.points||0).toLocaleString('ru-RU')+' баллов';points.className='account-points';
+    const note=document.createElement('p');note.className='hint';note.textContent='1 балл за каждые 100 ₽ в полученном заказе. За приглашённого друга начисляется по 100 баллов вам обоим после его первой полученной покупки.';
+    const link=document.createElement('input');link.readOnly=true;link.value=data.referral_link||'';
+    const copy=document.createElement('button');copy.type='button';copy.className='add';copy.textContent='Скопировать ссылку';
+    copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(link.value);copy.textContent='Скопировано ✓';}catch(_){link.select();copy.textContent='Выделите ссылку для копирования';}});
+    const invited=document.createElement('p');invited.className='hint';invited.textContent='Приглашено друзей: '+Number(data.invited_count||0);
+    root.append(title,points,note,link,copy,invited);
+  }catch(error){console.warn('Engagement data unavailable',error);}
 }
 function renderOrders(orders){
   const root=byId('account-orders');root.replaceChildren();
@@ -94,7 +111,11 @@ async function loadOrders(){
     if(!profileResponse.ok)throw new Error(profile.detail||'Сервер отклонил авторизацию профиля (HTTP '+profileResponse.status+').');
     if(!ordersResponse.ok)throw new Error(data.detail||'Не удалось загрузить заказы (HTTP '+ordersResponse.status+').');
     renderProfile(profile);
+    const catalogResponse=await fetch('/api/products',{cache:'no-store'});
+    const catalog=await catalogResponse.json().catch(()=>({}));
+    reviewProducts=Array.isArray(catalog.products)?catalog.products:[];
     renderOrders(Array.isArray(data.orders)?data.orders:[]);
+    loadEngagement();
   }catch(error){
     const message=error.message||'Ошибка загрузки личного кабинета.';
     if(byId('profile-name').textContent==='Загрузка…'||byId('profile-name').textContent==='Не удалось загрузить')showProfileError(message);
