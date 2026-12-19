@@ -1,5 +1,6 @@
 import json
 import os
+import re
 
 from fastapi import APIRouter, HTTPException, Request
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
@@ -24,6 +25,14 @@ def _ref_code(user_id: int) -> str:
     # Stable, non-secret referral identifier. It is not an authentication token.
     import hashlib
     return hashlib.sha256(("case-lab-ref:" + str(user_id)).encode()).hexdigest()[:10].upper()
+
+
+def _order_contains_product(items: str, title: str) -> bool:
+    """Match a complete product line in the legacy order-items text."""
+    if not items or not title:
+        return False
+    pattern = r"(?:^|,\\s*)" + re.escape(title) + r"\\s×\\s[1-9][0-9]*(?:,|$)"
+    return re.search(pattern, str(items)) is not None
 
 
 async def init_engagement_db():
@@ -229,7 +238,7 @@ async def create_product_review(request: Request):
             WHERE id=$1 AND telegram_user_id=$2 AND status='Передан клиенту'
         """, order_id, int(user["id"]))
         product = await db.fetchrow("SELECT title FROM products WHERE id=$1", product_id)
-        if not order or not product or product["title"] not in str(order["items"]):
+        if not order or not product or not _order_contains_product(order["items"], product["title"]):
             raise HTTPException(403, "Оставить отзыв можно только на полученный товар из своего заказа")
         row = await db.fetchrow("""
             INSERT INTO product_reviews(product_id,telegram_user_id,order_id,rating,review_text)
@@ -271,6 +280,20 @@ async def moderate_review(review_id: int, request: Request):
     if not row:
         raise HTTPException(404, "Отзыв не найден")
     return {"ok": True, "approved": approved}
+
+
+@router.delete("/api/admin/engagement/reviews/{review_id}")
+async def reject_review(review_id: int, request: Request):
+    """Reject and remove a pending review instead of leaving it in the queue."""
+    from app.commerce import require_admin
+    require_admin(request)
+    async with _get_pool().acquire() as db:
+        result = await db.execute(
+            "DELETE FROM product_reviews WHERE id=$1 AND approved=FALSE", review_id
+        )
+    if result.endswith(" 0"):
+        raise HTTPException(404, "Ожидающий отзыв не найден")
+    return {"ok": True, "deleted": True}
 
 
 async def send_abandoned_cart_reminders(bot):
