@@ -50,6 +50,11 @@ async def init_db():
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         """)
+        # Safe additive migrations for existing PostgreSQL databases.
+        await db.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS telegram_user_id BIGINT")
+        await db.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS request_id TEXT")
+        await db.execute("CREATE UNIQUE INDEX IF NOT EXISTS orders_request_id_unique ON orders(request_id) WHERE request_id IS NOT NULL")
+        await db.execute("CREATE INDEX IF NOT EXISTS orders_customer_created_idx ON orders(telegram_user_id, created_at DESC)")
 
 
 async def close_db():
@@ -65,14 +70,20 @@ def _get_pool():
     return _pool
 
 
-async def create_order(name, phone, items, total, fulfillment, address):
+async def create_order(name, phone, items, total, fulfillment, address, telegram_user_id=None, request_id=None):
     async with _get_pool().acquire() as db:
         row = await db.fetchrow(
-            """INSERT INTO orders(customer_name, phone, items, total, fulfillment, address)
-               VALUES($1,$2,$3,$4,$5,$6)
-               RETURNING id, customer_name, phone, items, total, fulfillment, address, status, created_at""",
-            name, phone, items, total, fulfillment, address
+            """INSERT INTO orders(customer_name, phone, items, total, fulfillment, address, telegram_user_id, request_id)
+               VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+               ON CONFLICT (request_id) WHERE request_id IS NOT NULL DO NOTHING
+               RETURNING id, customer_name, phone, items, total, fulfillment, address, status, created_at, telegram_user_id""",
+            name, phone, items, total, fulfillment, address, telegram_user_id, request_id
         )
+        if row is None and request_id:
+            row = await db.fetchrow(
+                "SELECT id, customer_name, phone, items, total, fulfillment, address, status, created_at, telegram_user_id FROM orders WHERE request_id=$1",
+                request_id,
+            )
     return dict(row)
 
 
@@ -84,7 +95,56 @@ async def get_orders(limit=100):
 
 async def set_status(order_id, status):
     async with _get_pool().acquire() as db:
-        await db.execute("UPDATE orders SET status=$1 WHERE id=$2", status, order_id)
+        row = await db.fetchrow(
+            "UPDATE orders SET status=$1 WHERE id=$2 RETURNING id, customer_name, phone, items, total, fulfillment, address, status, created_at, telegram_user_id",
+            status, order_id,
+        )
+    return dict(row) if row else None
+
+
+async def get_order(order_id):
+    async with _get_pool().acquire() as db:
+        row = await db.fetchrow("SELECT * FROM orders WHERE id=$1", order_id)
+    return dict(row) if row else None
+
+
+async def get_customer_orders(telegram_user_id, limit=50):
+    async with _get_pool().acquire() as db:
+        rows = await db.fetch(
+            "SELECT id, items, total, fulfillment, address, status, created_at FROM orders WHERE telegram_user_id=$1 ORDER BY created_at DESC LIMIT $2",
+            telegram_user_id, limit,
+        )
+    return [dict(row) for row in rows]
+
+
+async def get_order_stats():
+    async with _get_pool().acquire() as db:
+        row = await db.fetchrow("""
+            SELECT COUNT(*)::INT AS orders_count,
+                   COALESCE(SUM(total) FILTER (WHERE status <> 'Отменён'), 0)::BIGINT AS revenue,
+                   COUNT(*) FILTER (WHERE status='Новый')::INT AS new_orders,
+                   COUNT(DISTINCT telegram_user_id) FILTER (WHERE telegram_user_id IS NOT NULL)::INT AS customers
+            FROM orders
+        """)
+    return dict(row)
+
+
+async def search_orders(query="", status=None, limit=100):
+    async with _get_pool().acquire() as db:
+        rows = await db.fetch(
+            """SELECT * FROM orders
+               WHERE ($1='' OR customer_name ILIKE '%' || $1 || '%' OR phone ILIKE '%' || $1 || '%' OR CAST(id AS TEXT)=$1)
+                 AND ($2::TEXT IS NULL OR status=$2)
+               ORDER BY id DESC LIMIT $3""",
+            query, status, limit,
+        )
+    return [dict(row) for row in rows]
+
+
+async def get_customer_ids():
+    async with _get_pool().acquire() as db:
+        rows = await db.fetch("SELECT DISTINCT telegram_user_id FROM orders WHERE telegram_user_id IS NOT NULL")
+    return [row["telegram_user_id"] for row in rows]
 
 
 # A PostgreSQL session-level advisory lock guarantees one Telegram poller,
