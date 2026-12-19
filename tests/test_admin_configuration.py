@@ -16,3 +16,21 @@ class AdminConfigurationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+import unittest
+from unittest.mock import patch
+
+from app import database
+
+
+class DatabaseConnectionOptionsTests(unittest.TestCase):
+    def test_local_postgres_does_not_force_tls(self):
+        with patch.object(database, "DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/test"):
+            _, ssl = database._database_connection_options()
+        self.assertIsNone(ssl)
+
+    def test_remote_postgres_uses_tls(self):
+        with patch.object(database, "DATABASE_URL", "postgresql://user:pass@db.example.com:5432/test"):
+            _, ssl = database._database_connection_options()
+        self.assertEqual(ssl, "require")
