@@ -191,7 +191,7 @@ async function loadMyOrders() {
     });
   } catch(error){target.textContent=error.message||'Ошибка загрузки заказов';}
 }
-byId('load-my-orders').addEventListener('click',loadMyOrders);
+// The customer cabinet is a dedicated page at /account.
 
 const form=byId('checkout');
 form.addEventListener('submit',async event=>{
