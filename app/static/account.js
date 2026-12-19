@@ -82,7 +82,32 @@ function renderOrders(orders){
     const fulfillment=document.createElement('p');fulfillment.textContent='Получение: '+(order.fulfillment||'—');
     const payment=document.createElement('p');payment.textContent='Оплата: '+(order.payment_status==='paid'?'получена':(order.payment_status==='pending'?'ожидается':(order.payment_status||'по договорённости')));
     const date=document.createElement('small');date.textContent=order.created_at?'Создан: '+new Date(order.created_at).toLocaleString('ru-RU'):'';
-    card.append(meta,items,total,fulfillment,payment,date);root.append(card);
+    card.append(meta,items,total,fulfillment,payment,date);
+    if(order.status==='Передан клиенту'){
+      const purchased=reviewProducts.filter(product=>String(order.items||'').includes(product.title+' × '));
+      if(purchased.length){
+        const form=document.createElement('div');form.className='review-form';
+        const heading=document.createElement('b');heading.textContent='Оставить отзыв о покупке';
+        const productSelect=document.createElement('select');productSelect.setAttribute('aria-label','Товар для отзыва');
+        purchased.forEach(product=>{const option=document.createElement('option');option.value=product.id;option.textContent=product.title;productSelect.append(option);});
+        const rating=document.createElement('select');rating.setAttribute('aria-label','Оценка');
+        for(let score=5;score>=1;score--){const option=document.createElement('option');option.value=String(score);option.textContent=score+' из 5 звёзд';rating.append(option);}
+        const reviewText=document.createElement('textarea');reviewText.maxLength=1000;reviewText.placeholder='Расскажите о товаре (необязательно)';
+        const submit=document.createElement('button');submit.type='button';submit.className='primary';submit.textContent='Отправить отзыв';
+        const result=document.createElement('small');result.className='hint';result.setAttribute('role','status');
+        submit.addEventListener('click',async()=>{
+          submit.disabled=true;result.textContent='Отправляем…';
+          try{
+            const initData=await getInitData();if(!initData)throw new Error('Нет данных авторизации Telegram.');
+            const response=await fetch('/api/reviews',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData},body:JSON.stringify({product_id:productSelect.value,order_id:order.id,rating:Number(rating.value),text:reviewText.value.trim()})});
+            const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||'Не удалось отправить отзыв.');
+            result.textContent='Отзыв отправлен на модерацию.';submit.textContent='Отправлено';
+          }catch(error){result.textContent=error.message;submit.disabled=false;}
+        });
+        form.append(heading,productSelect,rating,reviewText,submit,result);card.append(form);
+      }
+    }
+    root.append(card);
   });
 }
 async function loadOrders(){
