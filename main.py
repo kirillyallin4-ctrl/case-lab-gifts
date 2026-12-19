@@ -92,7 +92,7 @@ def main_menu(user_id: int) -> ReplyKeyboardMarkup:
     ]
     if user_id in ADMIN_IDS:
         rows.append([KeyboardButton(text="📦 Заказы")])
-        rows.append([KeyboardButton(text="🛠 Управление магазином")])
+        rows.append([KeyboardButton(text="🛠 Админ-панель")])
 
     return ReplyKeyboardMarkup(
         keyboard=rows,
@@ -192,14 +192,17 @@ admin_states = {}
 
 def admin_tools_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📦 Заказы", callback_data="adm:orders")],
         [InlineKeyboardButton(text="🖼 Фотографии товаров", callback_data="adm:products")],
         [InlineKeyboardButton(text="🎟 Промокоды", callback_data="adm:promos")],
+        [InlineKeyboardButton(text="📊 Статистика", callback_data="adm:stats")],
+        [InlineKeyboardButton(text="📣 Рассылка клиентам", callback_data="adm:broadcast")],
         [InlineKeyboardButton(text="✖ Закрыть", callback_data="adm:cancel")],
     ])
 
 
 @dp.message(Command("manage"))
-@dp.message(F.text == "🛠 Управление магазином")
+@dp.message(F.text.in_({"🛠 Управление магазином", "🛠 Админ-панель"}))
 async def admin_tools(message: Message):
     if message.from_user.id not in ADMIN_IDS:
         return await message.answer("⛔ Нет доступа.")
@@ -219,6 +222,57 @@ async def admin_tools_callback(callback: CallbackQuery):
         if callback.message:
             await callback.message.edit_text("Управление закрыто.")
         return
+    if action == "orders":
+        orders = await get_orders(20)
+        await callback.answer()
+        if not orders:
+            return await callback.message.answer("📦 Пока заказов нет.", reply_markup=admin_tools_keyboard())
+        await callback.message.answer(
+            f"📦 Последние {len(orders)} заказ(ов). Выбирай статус под каждым заказом.",
+            reply_markup=admin_tools_keyboard(),
+        )
+        for order in orders:
+            await callback.message.answer(format_order(order), reply_markup=order_status_keyboard(order["id"]))
+        return
+    if action == "stats":
+        stats = await get_order_stats()
+        await callback.answer()
+        return await callback.message.answer(
+            "📊 Статистика CASE LAB GIFTS\\n"
+            f"Заказов: {stats['orders_count']}\\n"
+            f"Выручка (без отменённых): {stats['revenue']} ₽\\n"
+            f"Новых заказов: {stats['new_orders']}\\n"
+            f"Клиентов: {stats['customers']}",
+            reply_markup=admin_tools_keyboard(),
+        )
+    if action == "broadcast":
+        admin_states[user_id] = {"step": "broadcast_text"}
+        await callback.answer()
+        return await callback.message.answer("📣 Отправь текст рассылки. Я сначала покажу предпросмотр и попрошу подтверждение.")
+    if action == "broadcast_send":
+        state = admin_states.get(user_id)
+        if not state or state.get("step") != "broadcast_confirm":
+            return await callback.answer("Рассылка уже закрыта. Начни заново.", show_alert=True)
+        message_text = state["message"]
+        admin_states.pop(user_id, None)
+        await callback.answer("Рассылка запущена")
+        sent = 0
+        failed = 0
+        for customer_id in await get_subscriber_ids():
+            try:
+                await bot.send_message(customer_id, message_text)
+                sent += 1
+            except Exception:
+                failed += 1
+                logger.exception("Telegram broadcast failed for customer %s", customer_id)
+        return await callback.message.answer(
+            f"📣 Рассылка завершена.\\nОтправлено: {sent}\\nНе доставлено: {failed}",
+            reply_markup=admin_tools_keyboard(),
+        )
+    if action == "broadcast_cancel":
+        admin_states.pop(user_id, None)
+        await callback.answer("Рассылка отменена")
+        return await callback.message.answer("Рассылка отменена.", reply_markup=admin_tools_keyboard())
     if action == "products":
         async with _get_pool().acquire() as db:
             rows = await db.fetch("SELECT id,title,price FROM products ORDER BY created_at DESC")
@@ -314,6 +368,18 @@ async def admin_promo_text(message: Message):
         return
     value = (message.text or "").strip()
     step = state.get("step")
+    if step == "broadcast_text":
+        if not value or len(value) > 3500:
+            return await message.answer("Текст должен содержать от 1 до 3500 символов.")
+        state["message"] = value
+        state["step"] = "broadcast_confirm"
+        return await message.answer(
+            "Предпросмотр рассылки:\\n\\n" + value + "\\n\\nОтправить подписанным клиентам?",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="✅ Отправить", callback_data="adm:broadcast_send")],
+                [InlineKeyboardButton(text="❌ Отмена", callback_data="adm:broadcast_cancel")],
+            ]),
+        )
     if step == "promo_code":
         code = value.upper()
         if len(code) < 3 or len(code) > 32 or not all(c.isalnum() or c in "_-" for c in code):
