@@ -125,7 +125,7 @@ async def award_order_rewards(order_id: int):
                     INSERT INTO points_ledger(telegram_user_id,points,reason,source_key)
                     VALUES($1,$2,'Покупка','order:' || $3::text)
                     ON CONFLICT(source_key) DO NOTHING RETURNING id
-                """, user_id, points, int(order_id))
+                """, user_id, points, str(order_id))
                 if inserted:
                     await db.execute("""
                         INSERT INTO customer_wallets(telegram_user_id,points)
