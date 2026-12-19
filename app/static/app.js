@@ -19,6 +19,10 @@ const byId = id => document.getElementById(id);
 const form = byId('checkout');
 const notice = byId('notice');
 let checkoutInProgress = false;
+const newRequestId = () => (window.crypto && crypto.randomUUID)
+  ? crypto.randomUUID()
+  : 'req-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+let pendingRequestId = newRequestId();
 
 function showNotice(message, isError) {
   notice.textContent = message;
@@ -57,7 +61,40 @@ byId('products').addEventListener('click', event => {
   if (!Number.isInteger(index) || !products[index]) return;
   cart[index] = (cart[index] || 0) + 1;
   notice.textContent = '';
-  render();
+  async function loadMyOrders() {
+  const target = byId('my-orders');
+  if (!target) return;
+  const initData = await getTelegramInitData();
+  if (!initData) {
+    target.textContent = 'Откройте магазин через Telegram, чтобы увидеть свои заказы.';
+    return;
+  }
+  target.textContent = 'Загрузка заказов…';
+  try {
+    const response = await fetch('/api/orders/mine', {
+      cache: 'no-store',
+      headers: { 'X-Telegram-Init-Data': initData }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || 'Не удалось загрузить заказы');
+    target.textContent = '';
+    if (!data.orders || !data.orders.length) {
+      target.textContent = 'У вас пока нет заказов.';
+      return;
+    }
+    data.orders.forEach(order => {
+      const row = document.createElement('p');
+      row.textContent = 'Заказ #' + order.id + ' · ' + order.status + ' · ' + money(order.total);
+      target.append(row);
+    });
+  } catch (error) {
+    target.textContent = error.message || 'Ошибка загрузки заказов';
+  }
+}
+const historyButton = byId('load-my-orders');
+if (historyButton) historyButton.addEventListener('click', loadMyOrders);
+
+render();
 });
 
 byId('cart-items').addEventListener('click', event => {
@@ -123,6 +160,7 @@ async function submitOrder(event) {
     phone: String(data.get('phone') || '').trim(),
     fulfillment: String(data.get('fulfillment') || 'Самовывоз'),
     address: String(data.get('address') || '').trim(),
+    request_id: pendingRequestId,
     items: lines.map(key => ({
       title: products[key].title,
       quantity: cart[key]
@@ -156,6 +194,7 @@ async function submitOrder(event) {
     }
 
     showNotice('Заказ №' + result.order_id + ' принят! Администратор свяжется с вами.', false);
+    pendingRequestId = newRequestId();
     Object.keys(cart).forEach(key => delete cart[key]);
     form.reset();
     render();
@@ -175,6 +214,12 @@ async function submitOrder(event) {
 
 // Handle both tapping the visible button and submitting the form from the keyboard.
 // The in-progress guard prevents the two browser events from sending duplicate orders.
+form.elements.fulfillment.addEventListener('change', () => {
+  const addressField = form.elements.address;
+  const needsAddress = form.elements.fulfillment.value === 'Доставка';
+  addressField.required = needsAddress;
+  addressField.placeholder = needsAddress ? 'Полный адрес доставки (обязательно)' : 'Адрес или комментарий';
+});
 form.addEventListener('submit', submitOrder);
 form.querySelector('button[type="submit"]').addEventListener('click', submitOrder);
 
