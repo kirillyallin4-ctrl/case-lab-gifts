@@ -2,12 +2,8 @@ services:
   - type: web
     name: case-lab-gifts
     runtime: docker
-    plan: starter
+    plan: free
     healthCheckPath: /health
-    disk:
-      name: case-lab-gifts-data
-      mountPath: /data
-      sizeGB: 1
     envVars:
       - key: BOT_TOKEN
         sync: false
@@ -17,5 +13,5 @@ services:
         generateValue: true
       - key: WEBAPP_URL
         sync: false
-      - key: DB_PATH
-        value: /data/case_lab_gifts.db
+      - key: DATABASE_URL
+        sync: false
