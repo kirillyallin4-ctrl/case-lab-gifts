@@ -2,7 +2,7 @@ services:
   - type: web
     name: case-lab-gifts
     runtime: docker
-    plan: free
+    plan: starter
     healthCheckPath: /health
     disk:
       name: case-lab-gifts-data
