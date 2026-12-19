@@ -9,6 +9,7 @@ const cart = Object.create(null);
 let products = [];
 let settings = {delivery_fee:0,free_delivery_threshold:0,delivery_enabled:true,online_payment_enabled:false};
 let promo = null;
+let loyalty = {qualified:false,completed_orders:0,required_orders:3,discount_percent:0};
 let checkoutInProgress = false;
 let pendingRequestId = newRequestId();
 
@@ -93,7 +94,10 @@ function renderCart() {
     });
   }
   byId('cart-count').textContent=String(count);
-  const subtotal=getSubtotal(), discount=promo?promo.discount:0, delivery=getDeliveryFee();
+  const subtotal=getSubtotal();
+  const loyaltyDiscount=loyalty.qualified?Math.floor(subtotal*loyalty.discount_percent/100):0;
+  const discount=Math.min(subtotal,(promo?promo.discount:0)+loyaltyDiscount);
+  const delivery=getDeliveryFee();
   byId('subtotal').textContent=money(subtotal);
   byId('discount-total').textContent='− '+money(discount);
   byId('delivery-total').textContent=money(delivery);
@@ -105,8 +109,19 @@ function renderCart() {
   address.disabled=!needsAddress;
   address.placeholder=needsAddress?'Полный адрес доставки (обязательно)':'Адрес не требуется при самовывозе';
   byId('delivery-note').textContent=!settings.delivery_enabled?'Доставка сейчас недоступна.':(settings.free_delivery_threshold>0?'Бесплатная доставка от '+money(settings.free_delivery_threshold):'');
+  byId('loyalty-note').textContent=settings.loyalty_discount_percent>0?(loyalty.qualified?'Ваша скидка постоянного клиента: '+loyalty.discount_percent+'% после '+loyalty.completed_orders+' готовых заказов.':'Скидка постоянного клиента '+settings.loyalty_discount_percent+'% действует после '+settings.loyalty_min_orders+' готовых заказов.'):'Программа скидок постоянным клиентам пока выключена.';
   byId('payment-online').disabled=!settings.online_payment_enabled;
   if(!settings.online_payment_enabled) byId('payment-online').textContent='Онлайн-оплата (пока не подключена)';
+}
+async function loadLoyalty() {
+  const initData=await telegramInitData();
+  if(!initData)return;
+  try {
+    const response=await fetch('/api/loyalty/status',{cache:'no-store',headers:{'X-Telegram-Init-Data':initData}});
+    if(response.ok)loyalty=await response.json();
+  } catch(error) {
+    console.warn('Could not load loyalty status',error);
+  }
 }
 async function loadStore() {
   try {
@@ -117,6 +132,7 @@ async function loadStore() {
     if(!catalog.ok || !config.ok) throw new Error('Сервер магазина временно недоступен');
     const productData=await catalog.json(); settings=await config.json();
     products=Array.isArray(productData.products)?productData.products:[];
+    await loadLoyalty();
     renderProducts(); renderCart();
     byId('support-link').href=settings.support_url;
     byId('support-link').textContent='Связаться с продавцом';

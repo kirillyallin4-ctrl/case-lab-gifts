@@ -161,13 +161,16 @@ async function loadDelivery(){
   const response=await fetch('/api/store/settings',{cache:'no-store'});const d=await response.json();
   byId('delivery-fee').value=d.delivery_fee;byId('free-delivery-threshold').value=d.free_delivery_threshold;
   byId('delivery-enabled').checked=d.delivery_enabled;
+  byId('loyalty-percent').value=d.loyalty_discount_percent||0;
+  byId('loyalty-min-orders').value=d.loyalty_min_orders||3;
   byId('payment-status').textContent=d.online_payment_enabled?'ЮKassa настроена. Не забудьте добавить URL webhook в кабинете ЮKassa.':'ЮKassa не подключена. Добавьте YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY в переменные Render.';
   byId('payment-webhook-url').textContent=location.origin+'/api/payments/yookassa/webhook';
 }
 byId('save-delivery').addEventListener('click',async()=>{
   try{
     await api('/api/admin/store/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      delivery_fee:Number(byId('delivery-fee').value||0),free_delivery_threshold:Number(byId('free-delivery-threshold').value||0),delivery_enabled:byId('delivery-enabled').checked
+      delivery_fee:Number(byId('delivery-fee').value||0),free_delivery_threshold:Number(byId('free-delivery-threshold').value||0),delivery_enabled:byId('delivery-enabled').checked,
+      loyalty_discount_percent:Number(byId('loyalty-percent').value||0),loyalty_min_orders:Number(byId('loyalty-min-orders').value||3)
     })});
     message('delivery-result','Настройки доставки сохранены.');
   }catch(e){message('delivery-result',e.message,true);}

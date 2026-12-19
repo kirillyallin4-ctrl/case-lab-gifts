@@ -38,7 +38,11 @@
   <label class="inline-label"><input id="delivery-enabled" type="checkbox" checked> Доставка доступна</label>
   <label>Стоимость доставки, ₽<input id="delivery-fee" type="number" min="0"></label>
   <label>Бесплатная доставка от суммы, ₽ (0 = отключена)<input id="free-delivery-threshold" type="number" min="0"></label>
-  <button class="primary" id="save-delivery">Сохранить настройки доставки</button><p id="delivery-result" role="status"></p>
+  <h3>Скидка постоянным клиентам</h3>
+  <label>Скидка после нужного количества готовых заказов, %<input id="loyalty-percent" type="number" min="0" max="100" value="0"></label>
+  <label>Количество готовых заказов для скидки<input id="loyalty-min-orders" type="number" min="1" max="1000" value="3"></label>
+  <p class="hint">0% выключает программу. Учитываются заказы со статусом «Готов».</p>
+  <button class="primary" id="save-delivery">Сохранить настройки доставки и скидок</button><p id="delivery-result" role="status"></p>
   <div class="payment-note"><b>Онлайн-оплата</b><p id="payment-status">Проверка настройки ЮKassa…</p><small>URL уведомлений для ЮKassa: <span id="payment-webhook-url"></span></small><p class="hint">Для включения нужны YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY в Render, затем настройте этот webhook в кабинете ЮKassa.</p></div>
 </section>
 <section class="cart-panel"><h2>Рассылка клиентам</h2><textarea id="broadcast-message" maxlength="3500" placeholder="Текст сообщения клиентам"></textarea><button class="primary" id="broadcast">Отправить подписчикам</button><p class="hint">Рассылка получает только пользователей, которые запустили бота и не отключили сообщения командой /unsubscribe.</p><div id="broadcast-result" role="status"></div></section>

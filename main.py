@@ -29,7 +29,7 @@ from app.commerce import (
     router as commerce_router, init_commerce_db, get_active_products,
     get_store_config, get_promo_discount, consume_promo, register_customer,
     set_customer_subscription, get_subscriber_ids, create_yookassa_payment,
-    online_payment_is_configured,
+    online_payment_is_configured, calculate_loyalty_discount,
 )
 
 
@@ -510,7 +510,10 @@ async def order_api(request: Request):
     promo = await get_promo_discount(promo_code, subtotal) if promo_code else None
     if promo_code and not promo:
         raise HTTPException(400, "Промокод недействителен или условия не выполнены")
-    discount = int(promo["discount"]) if promo else 0
+    promo_discount = int(promo["discount"]) if promo else 0
+    loyalty = await calculate_loyalty_discount(auth["user"]["id"], subtotal)
+    loyalty_discount = int(loyalty["discount"])
+    discount = min(subtotal, promo_discount + loyalty_discount)
     total = max(0, subtotal - discount) + delivery_fee
 
     payment_method = str(data.get("payment_method", "manual")).strip()
@@ -554,6 +557,7 @@ async def order_api(request: Request):
         "total": order["total"],
         "subtotal": order.get("subtotal", subtotal),
         "discount": order.get("discount", discount),
+        "loyalty_discount": loyalty_discount,
         "delivery_fee": order.get("delivery_fee", delivery_fee),
         "payment_url": payment_url,
         "message": "Заказ принят. Администратор свяжется с вами для подтверждения и оплаты." if not payment_url else "Перенаправляем на безопасную страницу оплаты.",

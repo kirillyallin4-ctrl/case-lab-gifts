@@ -115,6 +115,8 @@ async def init_commerce_db():
             ("delivery_fee", "0"),
             ("free_delivery_threshold", "0"),
             ("delivery_enabled", "true"),
+            ("loyalty_discount_percent", "0"),
+            ("loyalty_min_orders", "3"),
         ):
             await db.execute(
                 "INSERT INTO store_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING",
@@ -139,6 +141,11 @@ async def get_store_config():
         threshold = max(0, int(values.get("free_delivery_threshold", "0")))
     except (TypeError, ValueError):
         delivery_fee, threshold = 0, 0
+    try:
+        loyalty_percent = max(0, min(100, int(values.get("loyalty_discount_percent", "0"))))
+        loyalty_min_orders = max(1, min(1000, int(values.get("loyalty_min_orders", "3"))))
+    except (TypeError, ValueError):
+        loyalty_percent, loyalty_min_orders = 0, 3
     support_username = os.getenv("SUPPORT_USERNAME", "").strip().lstrip("@")
     support_url = (
         "https://t.me/" + support_username
@@ -149,9 +156,36 @@ async def get_store_config():
         "delivery_fee": delivery_fee,
         "free_delivery_threshold": threshold,
         "delivery_enabled": values.get("delivery_enabled", "true").lower() == "true",
+        "loyalty_discount_percent": loyalty_percent,
+        "loyalty_min_orders": loyalty_min_orders,
         "online_payment_enabled": bool(os.getenv("YOOKASSA_SHOP_ID") and os.getenv("YOOKASSA_SECRET_KEY")),
         "support_url": support_url,
     }
+
+
+
+async def get_loyalty_status(user_id):
+    config = await get_store_config()
+    async with _get_pool().acquire() as db:
+        completed_orders = await db.fetchval(
+            "SELECT COUNT(*) FROM orders WHERE telegram_user_id=$1 AND status='Готов'",
+            int(user_id),
+        )
+    completed_orders = int(completed_orders or 0)
+    percent = config["loyalty_discount_percent"]
+    minimum = config["loyalty_min_orders"]
+    return {
+        "completed_orders": completed_orders,
+        "required_orders": minimum,
+        "discount_percent": percent,
+        "qualified": percent > 0 and completed_orders >= minimum,
+    }
+
+
+async def calculate_loyalty_discount(user_id, subtotal):
+    status = await get_loyalty_status(user_id)
+    discount = subtotal * status["discount_percent"] // 100 if status["qualified"] else 0
+    return {**status, "discount": min(max(0, int(discount)), max(0, int(subtotal)))}
 
 
 async def get_promo_discount(code, subtotal):
@@ -244,6 +278,15 @@ async def public_products():
 @router.get("/api/store/settings")
 async def public_store_settings():
     return await get_store_config()
+
+
+@router.get("/api/loyalty/status")
+async def loyalty_status(request: Request):
+    init_data = request.headers.get("x-telegram-init-data", "")
+    auth = parse_and_validate_init_data(init_data, os.getenv("BOT_TOKEN", ""))
+    if not auth:
+        raise HTTPException(403, "Откройте магазин через Telegram")
+    return await get_loyalty_status(auth["user"]["id"])
 
 
 @router.get("/api/promo/validate")
@@ -371,13 +414,17 @@ async def save_store_settings(request: Request):
     try:
         fee = max(0, min(100_000, int(data.get("delivery_fee", 0))))
         threshold = max(0, min(10_000_000, int(data.get("free_delivery_threshold", 0))))
+        loyalty_percent = max(0, min(100, int(data.get("loyalty_discount_percent", 0))))
+        loyalty_min_orders = max(1, min(1000, int(data.get("loyalty_min_orders", 3))))
     except (ValueError, TypeError):
-        raise HTTPException(400, "Стоимость доставки должна быть числом")
+        raise HTTPException(400, "Проверьте стоимость доставки и настройки скидки постоянным клиентам")
     enabled = bool(data.get("delivery_enabled", True))
     values = {
         "delivery_fee": str(fee),
         "free_delivery_threshold": str(threshold),
         "delivery_enabled": "true" if enabled else "false",
+        "loyalty_discount_percent": str(loyalty_percent),
+        "loyalty_min_orders": str(loyalty_min_orders),
     }
     async with _get_pool().acquire() as db:
         for key, value in values.items():
