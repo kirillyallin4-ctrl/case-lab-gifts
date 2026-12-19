@@ -9,7 +9,7 @@ def validate_init_data(init_data: str, bot_token: str) -> bool:
         return False
 
     try:
-        data = dict(parse_qsl(init_data, keep_blank_values=True, strict_parsing=True))
+        data = dict(parse_qsl(init_data, keep_blank_values=True))
         received_hash = data.pop("hash", "")
         if not received_hash:
             return False
@@ -18,11 +18,10 @@ def validate_init_data(init_data: str, bot_token: str) -> bool:
             f"{key}={value}" for key, value in sorted(data.items())
         )
 
-        # Telegram: secret_key = HMAC_SHA256(key="WebAppData", message=bot_token)
-        # In Python, hmac.new() takes (key, message, digest).
+        # Telegram: secret_key = HMAC_SHA256(key=bot_token, message="WebAppData")
         secret_key = hmac.new(
-            key=b"WebAppData",
-            msg=bot_token.encode("utf-8"),
+            key=bot_token.encode("utf-8"),
+            msg=b"WebAppData",
             digestmod=hashlib.sha256,
         ).digest()
 
