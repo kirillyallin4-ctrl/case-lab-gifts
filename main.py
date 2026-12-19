@@ -442,7 +442,7 @@ async def order_api(request: Request):
         raise HTTPException(500, "Не удалось сохранить заказ")
     if order.get("telegram_user_id") != auth["user"]["id"]:
         raise HTTPException(409, "Этот номер заказа уже использован. Обновите магазин.")
-    if order.get("created_at") and order.get("id"):
+    if order.get("_created"):
         await notify_admins(order)
     return {
         "ok": True,
