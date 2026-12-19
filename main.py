@@ -19,6 +19,7 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     InlineKeyboardButton,
     BotCommand,
+    MenuButtonWebApp,
 )
 
 from app.database import init_db, close_db, create_order, get_orders, set_status
@@ -89,6 +90,18 @@ def main_menu(user_id: int) -> ReplyKeyboardMarkup:
     )
 
 
+def store_inline_keyboard() -> InlineKeyboardMarkup:
+    """A second, explicit Mini App launch button for Telegram private chats."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[
+            InlineKeyboardButton(
+                text="🛍 Открыть магазин",
+                web_app=WebAppInfo(url=STORE_URL),
+            )
+        ]]
+    )
+
+
 def order_status_keyboard(order_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -147,6 +160,10 @@ async def start(message: Message):
         "CASE LAB GIFTS — маленькие детали, большие эмоции! ❤️"
     )
     await message.answer(text, reply_markup=main_menu(message.from_user.id))
+    await message.answer(
+        "🛍 Нажми кнопку ниже, чтобы открыть магазин внутри Telegram:",
+        reply_markup=store_inline_keyboard(),
+    )
 
 
 @dp.message(Command("help"))
@@ -158,6 +175,10 @@ async def help_cmd(message: Message):
         "администратор свяжется с тобой для подтверждения.\n\n"
         "Если кнопка магазина не открывается, обнови Telegram и снова нажми /start.",
         reply_markup=main_menu(message.from_user.id),
+    )
+    await message.answer(
+        "Открыть магазин внутри Telegram:",
+        reply_markup=store_inline_keyboard(),
     )
 
 
@@ -265,6 +286,12 @@ async def lifespan(app: FastAPI):
                     BotCommand(command="help", description="Помощь покупателю"),
                     BotCommand(command="orders", description="Заказы администратора"),
                 ]
+            )
+            await bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(
+                    text="Магазин",
+                    web_app=WebAppInfo(url=STORE_URL),
+                )
             )
             logger.info(
                 "Telegram bot profile and commands configured; admin accounts: %s",
