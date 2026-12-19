@@ -65,7 +65,7 @@ class EngagementDatabaseIntegrationTests(unittest.IsolatedAsyncioTestCase):
             "auth_date": str(int(time.time())),
             "user": json.dumps({"id": user_id}, separators=(",", ":")),
         }
-        check_string = "\\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
+        check_string = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
         secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
         fields["hash"] = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
         init_data = urlencode(fields)
