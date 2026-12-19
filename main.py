@@ -1,4 +1,4 @@
-import os, asyncio
+import os, asyncio, logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import FileResponse
@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, WebAppInfo, ReplyKeyboardMarkup, KeyboardButton
-from app.database import init_db, close_db, create_order, get_orders, set_status
+from app.database import init_db, close_db, create_order, get_orders, set_status, acquire_bot_polling_lock, release_bot_polling_lock
 from app.security import validate_init_data
 
 BOT_TOKEN=os.getenv("BOT_TOKEN","").strip()
@@ -14,6 +14,37 @@ ADMIN_IDS={int(x) for x in os.getenv("ADMIN_IDS","").replace(" ","").split(",") 
 WEBAPP_URL=os.getenv("WEBAPP_URL","").rstrip("/")
 bot=Bot(BOT_TOKEN) if BOT_TOKEN else None
 dp=Dispatcher()
+logger=logging.getLogger(__name__)
+BOT_POLLING_ACTIVE=False
+
+async def bot_polling_loop(stop_event:asyncio.Event):
+    global BOT_POLLING_ACTIVE
+    while not stop_event.is_set():
+        lock_connection=None
+        try:
+            lock_connection=await acquire_bot_polling_lock()
+            if lock_connection is None:
+                logger.info("Another instance owns Telegram polling; waiting for its lock.")
+            else:
+                BOT_POLLING_ACTIVE=True
+                logger.info("Telegram polling started; this instance owns the polling lock.")
+                await dp.start_polling(bot,handle_signals=False,close_bot_session=False)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Telegram polling stopped unexpectedly; it will retry.")
+        finally:
+            BOT_POLLING_ACTIVE=False
+            if lock_connection is not None:
+                try:
+                    await release_bot_polling_lock(lock_connection)
+                except Exception:
+                    logger.exception("Could not release Telegram polling lock cleanly.")
+        if not stop_event.is_set():
+            try:
+                await asyncio.wait_for(stop_event.wait(),timeout=5)
+            except asyncio.TimeoutError:
+                pass
 
 def main_menu(user_id:int):
     rows=[]
@@ -53,20 +84,36 @@ async def notify_admins(o):
     if not bot: return
     msg=f"🛍 Новый заказ #{o['id']}\nИмя: {o['customer_name']}\nТелефон: {o['phone']}\nТовары: {o['items']}\nСумма: {o['total']} ₽\nПолучение: {o['fulfillment']}\nАдрес: {o['address'] or '—'}"
     for uid in ADMIN_IDS:
-        try: await bot.send_message(uid,msg)
-        except Exception: pass
+        try:
+            await bot.send_message(uid,msg)
+        except Exception:
+            logger.exception("Could not notify admin %s about order %s",uid,o.get('id'))
 
 @asynccontextmanager
 async def lifespan(app:FastAPI):
     await init_db()
-    task=asyncio.create_task(dp.start_polling(bot)) if bot else None
-    yield
-    if task:
-        task.cancel()
-        try: await task
-        except asyncio.CancelledError: pass
-    if bot: await bot.session.close()
-    await close_db()
+    stop_event=asyncio.Event()
+    task=asyncio.create_task(bot_polling_loop(stop_event)) if bot else None
+    if not bot:
+        logger.error("BOT_TOKEN is missing; Telegram bot polling is disabled.")
+    try:
+        yield
+    finally:
+        stop_event.set()
+        if task:
+            try:
+                await dp.stop_polling()
+            except RuntimeError:
+                pass
+            try:
+                await asyncio.wait_for(task,timeout=20)
+            except asyncio.TimeoutError:
+                task.cancel()
+                try: await task
+                except asyncio.CancelledError: pass
+        if bot:
+            await bot.session.close()
+        await close_db()
 
 app=FastAPI(title="CASE LAB GIFTS",lifespan=lifespan)
 app.mount("/static",StaticFiles(directory="app/static"),name="static")
@@ -76,13 +123,18 @@ async def home(): return FileResponse("app/static/index.html")
 @app.get("/admin")
 async def admin_page(): return FileResponse("app/static/admin.html")
 @app.get("/health")
-async def health(): return {"status":"ok","bot_configured":bool(BOT_TOKEN),"webapp_configured":bool(WEBAPP_URL)}
+async def health(): return {"status":"ok","bot_configured":bool(BOT_TOKEN),"bot_polling":BOT_POLLING_ACTIVE,"webapp_configured":bool(WEBAPP_URL)}
 
 @app.post("/api/orders")
 async def order_api(request:Request):
-    data=await request.json()
+    try:
+        data=await request.json()
+    except Exception:
+        raise HTTPException(400,"Некорректный JSON")
     if not isinstance(data,dict): raise HTTPException(400,"Некорректный запрос")
-    if BOT_TOKEN and not validate_init_data(request.headers.get("x-telegram-init-data",""),BOT_TOKEN):
+    if not BOT_TOKEN:
+        raise HTTPException(503,"Telegram-бот временно не настроен")
+    if not validate_init_data(request.headers.get("x-telegram-init-data",""),BOT_TOKEN):
         raise HTTPException(403,"Откройте магазин через Telegram")
     name=str(data.get("name","")).strip()[:100]
     phone=str(data.get("phone","")).strip()[:40]
@@ -91,6 +143,7 @@ async def order_api(request:Request):
     allowed={"Подарочный набор (чехол + брелок)":1500,"Чехол для AirPods":1200,"Чехол на iPhone":1000,"Набор наклеек":1000}
     clean=[]; total=0
     for item in items:
+        if not isinstance(item,dict): raise HTTPException(400,"Некорректный товар в корзине")
         title=str(item.get("title",""))
         try: qty=max(1,min(20,int(item.get("quantity",1))))
         except (ValueError,TypeError): raise HTTPException(400,"Некорректное количество")
