@@ -5,7 +5,7 @@
 <header><div class="logo">CL</div><div><h1>CASE LAB GIFTS</h1><p>Панель администратора</p></div></header>
 <section class="cart-panel"><h2>Вход администратора</h2><p>Введите ADMIN_KEY из переменных окружения Render.</p><input id="key" type="password" placeholder="ADMIN_KEY" autocomplete="current-password"><button class="primary" id="load">Открыть панель</button><div id="error" role="status"></div></section>
 <section class="cart-panel"><h2>Статистика продаж</h2><div id="stats">Загрузите панель для просмотра статистики.</div></section>
-<section class="cart-panel"><h2>Заказы</h2><div class="admin-search"><input id="search" placeholder="Поиск: номер, имя или телефон"><select id="status"><option value="">Все статусы</option><option>Новый</option><option>Подтверждён</option><option>Готовится</option><option>Готов к выдаче</option><option>Передан клиенту</option><option>Отменён</option></select></div><button class="primary" id="refresh">Обновить заказы</button><div id="orders"></div></section>
+<section class="cart-panel"><h2>Заказы</h2><div class="admin-search"><input id="search" placeholder="Поиск: номер, имя или телефон"><select id="status"><option value="Активные" selected>Активные заказы (без отменённых)</option><option value="">Все статусы</option><option>Новый</option><option>Подтверждён</option><option>Готовится</option><option>Готов к выдаче</option><option>Передан клиенту</option><option>Отменён</option></select></div><button class="primary" id="refresh">Обновить заказы</button><div id="orders"></div></section>
 <section class="cart-panel">
   <div class="section-head"><h2>Каталог товаров</h2><span>УПРАВЛЕНИЕ</span></div>
   <div id="product-list">Откройте панель для загрузки товаров.</div>
