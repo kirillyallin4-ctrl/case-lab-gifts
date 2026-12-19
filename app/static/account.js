@@ -4,14 +4,21 @@ if(tg){tg.ready();tg.expand();}
 const byId=id=>document.getElementById(id);
 const money=value=>Number(value||0).toLocaleString('ru-RU')+' ₽';
 let loading=false;
-async function getInitData(timeoutMs=5000){
+async function getInitData(timeoutMs=15000){
   const started=Date.now();
   while(Date.now()-started<timeoutMs){
     const value=window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData;
     if(typeof value==='string'&&value.length)return value;
-    await new Promise(resolve=>setTimeout(resolve,150));
+    await new Promise(resolve=>setTimeout(resolve,200));
   }
   return '';
+}
+function showProfileError(message){
+  byId('profile-name').textContent='Не удалось загрузить';
+  byId('profile-username').textContent='—';
+  byId('profile-telegram-id').textContent='—';
+  byId('profile-phone').textContent='Недоступен';
+  byId('account-greeting').textContent=message;
 }
 function statusClass(status){
   if(status==='Готов к выдаче'||status==='Передан клиенту')return 'status-done';
@@ -50,16 +57,17 @@ function renderOrders(orders){
 async function loadOrders(){
   if(loading)return;loading=true;
   const button=byId('refresh-orders');button.disabled=true;button.textContent='Загружаем…';
-  const root=byId('account-orders');root.textContent='Загрузка заказов…';
+  const root=byId('account-orders');root.textContent='Проверяем подключение к Telegram…';
   try{
     const initData=await getInitData();
-    if(!initData)throw new Error('Не удалось получить данные Telegram. Закройте страницу и откройте личный кабинет через кнопку в чате с ботом.');
-    if(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user){
-      const user=tg.initDataUnsafe.user;
-      byId('account-greeting').textContent='Здравствуйте'+(user.first_name?', '+user.first_name:'')+'! Здесь собраны ваши покупки и их статусы.';
-    }else{
-      byId('account-greeting').textContent='История заказов, оформленных через ваш Telegram-аккаунт.';
+    if(!initData){
+      const message='Telegram не передал данные авторизации. Закройте личный кабинет и откройте его кнопкой «Личный кабинет» в чате с @caselab_shop_bot. Не открывайте ссылку отдельно в браузере.';
+      showProfileError(message);
+      throw new Error(message);
     }
+    const user=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user;
+    if(user)byId('account-greeting').textContent='Здравствуйте'+(user.first_name?', '+user.first_name:'')+'! Здесь собраны ваши покупки и их статусы.';
+    else byId('account-greeting').textContent='Загружаем данные вашего Telegram-аккаунта…';
     const headers={'X-Telegram-Init-Data':initData};
     const [profileResponse,ordersResponse]=await Promise.all([
       fetch('/api/profile',{cache:'no-store',headers}),
@@ -69,12 +77,14 @@ async function loadOrders(){
       profileResponse.json().catch(()=>({})),
       ordersResponse.json().catch(()=>({}))
     ]);
-    if(!profileResponse.ok)throw new Error(profile.detail||'Не удалось загрузить профиль.');
-    if(!ordersResponse.ok)throw new Error(data.detail||'Не удалось загрузить заказы. Попробуйте обновить страницу.');
+    if(!profileResponse.ok)throw new Error(profile.detail||'Сервер отклонил авторизацию профиля (HTTP '+profileResponse.status+').');
+    if(!ordersResponse.ok)throw new Error(data.detail||'Не удалось загрузить заказы (HTTP '+ordersResponse.status+').');
     renderProfile(profile);
     renderOrders(Array.isArray(data.orders)?data.orders:[]);
   }catch(error){
-    root.replaceChildren();const message=document.createElement('div');message.className='account-error';message.textContent=error.message||'Ошибка загрузки личного кабинета.';root.append(message);
+    const message=error.message||'Ошибка загрузки личного кабинета.';
+    if(byId('profile-name').textContent==='Загрузка…'||byId('profile-name').textContent==='Не удалось загрузить')showProfileError(message);
+    root.replaceChildren();const box=document.createElement('div');box.className='account-error';box.textContent=message;root.append(box);
     byId('orders-count').textContent='—';
   }finally{
     loading=false;button.disabled=false;button.textContent='Обновить заказы';
