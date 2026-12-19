@@ -30,7 +30,7 @@ def main_menu(user_id:int):
 async def start(message:Message):
     text="🎁 CASE LAB GIFTS — ПОДАРКИ, КОТОРЫЕ ВЫЗЫВАЮТ ЭМОЦИИ!\n\nНе знаешь, что подарить близкому человеку? Мы уже всё придумали за тебя! ❤️\n\n✨ У нас ты найдёшь:\n🎁 Стильные и оригинальные подарочные наборы.\n🍫 Вкусные сладости и приятные сюрпризы.\n🎀 Эстетичное оформление, которое приятно дарить.\n💝 Индивидуальную комплектацию под твой вкус и бюджет.\n\n💰 Подарки от 1 000 до 2 000 ₽\n🚚 Доставка и самовывоз.\n\nНе трать время на поиски идеального подарка. Выбирай готовый набор или собери свой!\n\n🔥 Подари не просто коробку, а настоящие эмоции!\n\n👇 Нажми «Открыть магазин», выбирай свой идеальный подарок и оформляй заказ!\n\nCASE LAB GIFTS — маленькие детали, большие эмоции! ❤️"
     if not WEBAPP_URL.startswith("https://"):
-        text += "\\n\\nМагазин ещё настраивается."
+        text += "\n\nМагазин ещё настраивается."
     await message.answer(text,reply_markup=main_menu(message.from_user.id))
 
 @dp.message(Command("help"))
@@ -47,7 +47,7 @@ async def admin(message:Message):
     if not orders:
         return await message.answer("Пока заказов нет.",reply_markup=main_menu(message.from_user.id))
     for o in orders:
-        await message.answer(f"🛍 Заказ #{o['id']}\\nИмя: {o['customer_name']}\\nТелефон: {o['phone']}\\nТовары: {o['items']}\\nСумма: {o['total']} ₽\\nПолучение: {o['fulfillment']}\\nАдрес: {o['address'] or '—'}\\nСтатус: {o['status']}",reply_markup=main_menu(message.from_user.id))
+        await message.answer(f"🛍 Заказ #{o['id']}\nИмя: {o['customer_name']}\nТелефон: {o['phone']}\nТовары: {o['items']}\nСумма: {o['total']} ₽\nПолучение: {o['fulfillment']}\nАдрес: {o['address'] or '—'}\nСтатус: {o['status']}",reply_markup=main_menu(message.from_user.id))
 
 async def notify_admins(o):
     if not bot: return
