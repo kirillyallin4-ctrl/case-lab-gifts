@@ -119,6 +119,13 @@ function renderProducts() {
   visibleProducts.forEach(product=>{
     const card=document.createElement('article'); card.className='product';
     card.append(createPhotoGallery(product.images,product.title));
+    fetch('/api/products/'+encodeURIComponent(product.id)+'/reviews',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(data=>{
+      if(!data||!Array.isArray(data.reviews)||!data.reviews.length)return;
+      const average=data.reviews.reduce((sum,review)=>sum+Number(review.rating||0),0)/data.reviews.length;
+      const rating=document.createElement('p');rating.className='product-rating';
+      rating.textContent='★ '+average.toFixed(1)+' · '+data.reviews.length+' '+(data.reviews.length===1?'отзыв':'отзывов');
+      card.insertBefore(rating,card.children[1]||null);
+    }).catch(()=>{});
     const title=document.createElement('h3'); title.textContent=product.title;
     const desc=document.createElement('p'); desc.textContent=product.description||'';
     const details=document.createElement('p'); details.className='product-details'; details.textContent=product.details||'';
