@@ -72,7 +72,20 @@ function renderProducts() {
     const details=document.createElement('p'); details.className='product-details'; details.textContent=product.details||'';
     const bottom=document.createElement('div'); bottom.className='price-row';
     const price=document.createElement('span'); price.className='price'; price.textContent=money(product.price);
-    const add=document.createElement('button'); add.type='button'; add.className='add'; add.dataset.add=product.id; add.textContent='＋ В корзину';
+    const add=document.createElement('button');
+    add.type='button'; add.className='add'; add.dataset.add=String(product.id);
+    add.textContent='＋ В корзину'; add.setAttribute('aria-label','Добавить '+product.title+' в корзину');
+    add.addEventListener('click',()=>{
+      const id=String(product.id);
+      if(!products.some(item=>String(item.id)===id)) {
+        showNotice('Этот товар больше недоступен. Обновите каталог.',true); return;
+      }
+      cart[id]=(cart[id]||0)+1;
+      promo=null; byId('promo-result').textContent='';
+      renderCart();
+      add.textContent='Добавлено ✓';
+      window.setTimeout(()=>{add.textContent='＋ В корзину';},900);
+    });
     bottom.append(price,add); card.append(title,desc,details,bottom); root.append(card);
   });
 }
@@ -90,7 +103,16 @@ function renderCart() {
       const name=document.createElement('span'); name.textContent=product.title+' × '+qty;
       const right=document.createElement('span');
       const price=document.createElement('b'); price.textContent=money(product.price*qty);
-      const remove=document.createElement('button'); remove.type='button'; remove.dataset.remove=id; remove.textContent='−';
+      const remove=document.createElement('button');
+      remove.type='button'; remove.dataset.remove=id; remove.textContent='−';
+      remove.setAttribute('aria-label','Уменьшить количество '+product.title);
+      remove.addEventListener('click',()=>{
+        if(!cart[id]) return;
+        cart[id]-=1;
+        if(cart[id]<=0) delete cart[id];
+        promo=null; byId('promo-result').textContent='';
+        renderCart();
+      });
       right.append(price,remove); line.append(name,right); root.append(line);
     });
   }
@@ -141,18 +163,8 @@ async function loadStore() {
     loadLoyalty().then(renderCart);
   } catch(error) { showNotice(error.message||'Не удалось загрузить каталог. Обновите страницу.',true); }
 }
-byId('products').addEventListener('click',event=>{
-  const button=event.target.closest('[data-add]'); if(!button) return;
-  const id=button.dataset.add;
-  if(!products.some(item=>item.id===id)) return;
-  cart[id]=(cart[id]||0)+1; promo=null; byId('promo-result').textContent=''; renderCart();
-});
-byId('cart-items').addEventListener('click',event=>{
-  const button=event.target.closest('[data-remove]'); if(!button) return;
-  const id=button.dataset.remove; if(!cart[id]) return;
-  cart[id]-=1; if(cart[id]<=0) delete cart[id];
-  promo=null; byId('promo-result').textContent=''; renderCart();
-});
+// Кнопки товаров и корзины получают собственные обработчики при создании DOM-элементов.
+
 byId('fulfillment').addEventListener('change',()=>{promo=null;byId('promo-result').textContent='';renderCart();});
 byId('apply-promo').addEventListener('click',async()=>{
   const code=byId('promo-code').value.trim().toUpperCase();
@@ -240,5 +252,12 @@ form.addEventListener('submit',async event=>{
     checkoutInProgress=false;button.disabled=false;button.textContent='Оформить заказ';
   }
 });
-window.addEventListener('error',()=>showNotice('Не удалось загрузить часть магазина. Перезапустите магазин из чата с ботом.',true));
+window.addEventListener('error',event=>{
+  console.error('CASE LAB frontend error',event.message,event.filename,event.lineno);
+  showNotice('Ошибка интерфейса. Обновите магазин через кнопку в чате с ботом.',true);
+});
+window.addEventListener('unhandledrejection',event=>{
+  console.error('CASE LAB unhandled promise rejection',event.reason);
+  showNotice('Не удалось выполнить действие. Проверьте соединение и повторите.',true);
+});
 loadStore();
