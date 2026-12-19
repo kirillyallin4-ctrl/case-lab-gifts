@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#100d12"><title>CASE LAB GIFTS · Админ</title><link rel="stylesheet" href="/static/style.css?v=admin-miniapp-2"><script src="https://telegram.org/js/telegram-web-app.js?65"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#100d12"><title>CASE LAB GIFTS · Админ</title><link rel="stylesheet" href="/static/style.css?v=admin-manual-payment-1"><script src="https://telegram.org/js/telegram-web-app.js?65"></script></head>
 <body><main class="wrap">
 <header><div class="logo">CL</div><div><h1>CASE LAB GIFTS</h1><p>Панель администратора</p></div></header>
 <section class="cart-panel"><h2>Вход администратора</h2><p>Введите ADMIN_KEY из переменных окружения Render.</p><input id="key" type="password" placeholder="ADMIN_KEY" autocomplete="current-password"><button class="primary" id="load">Открыть панель</button><div id="error" role="status"></div></section>
@@ -38,6 +38,11 @@
   <label class="inline-label"><input id="delivery-enabled" type="checkbox" checked> Доставка доступна</label>
   <label>Стоимость доставки, ₽<input id="delivery-fee" type="number" min="0"></label>
   <label>Бесплатная доставка от суммы, ₽ (0 = отключена)<input id="free-delivery-threshold" type="number" min="0"></label>
+  <h3>Реквизиты для ручной оплаты</h3>
+  <label>Телефон для СБП<input id="payment-phone" type="tel" maxlength="20"></label>
+  <label>Банк<input id="payment-bank" maxlength="80"></label>
+  <label>Номер карты (резервный способ)<input id="payment-card" inputmode="numeric" maxlength="19"></label>
+  <p class="hint">Эти реквизиты будут показаны всем покупателям при оформлении заказа.</p>
   <h3>Скидка постоянным клиентам</h3>
   <label>Скидка после нужного количества готовых заказов, %<input id="loyalty-percent" type="number" min="0" max="100" value="0"></label>
   <label>Количество готовых заказов для скидки<input id="loyalty-min-orders" type="number" min="1" max="1000" value="3"></label>
@@ -46,4 +51,4 @@
   <div class="payment-note"><b>Онлайн-оплата</b><p id="payment-status">Проверка настройки ЮKassa…</p><small>URL уведомлений для ЮKassa: <span id="payment-webhook-url"></span></small><p class="hint">Для включения нужны YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY в Render, затем настройте этот webhook в кабинете ЮKassa.</p></div>
 </section>
 <section class="cart-panel"><h2>Рассылка клиентам</h2><textarea id="broadcast-message" maxlength="3500" placeholder="Текст сообщения клиентам"></textarea><button class="primary" id="broadcast">Отправить подписчикам</button><p class="hint">Рассылка получает только пользователей, которые запустили бота и не отключили сообщения командой /unsubscribe.</p><div id="broadcast-result" role="status"></div></section>
-</main><script src="/static/admin.js?v=telegram-miniapp-auth-1" defer></script></body></html>
+</main><script src="/static/admin.js?v=manual-payment-1" defer></script></body></html>
