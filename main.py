@@ -1,6 +1,9 @@
 import os
 import asyncio
 import logging
+import base64
+import io
+import json
 import hashlib
 import hmac
 from contextlib import asynccontextmanager
@@ -89,6 +92,7 @@ def main_menu(user_id: int) -> ReplyKeyboardMarkup:
     ]
     if user_id in ADMIN_IDS:
         rows.append([KeyboardButton(text="📦 Заказы")])
+        rows.append([KeyboardButton(text="🛠 Управление магазином")])
 
     return ReplyKeyboardMarkup(
         keyboard=rows,
@@ -181,7 +185,185 @@ def format_order(order: dict) -> str:
     )
 
 
+
 support_waiting = set()
+admin_states = {}
+
+
+def admin_tools_keyboard():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🖼 Фотографии товаров", callback_data="adm:products")],
+        [InlineKeyboardButton(text="🎟 Промокоды", callback_data="adm:promos")],
+        [InlineKeyboardButton(text="✖ Закрыть", callback_data="adm:cancel")],
+    ])
+
+
+@dp.message(Command("manage"))
+@dp.message(F.text == "🛠 Управление магазином")
+async def admin_tools(message: Message):
+    if message.from_user.id not in ADMIN_IDS:
+        return await message.answer("⛔ Нет доступа.")
+    admin_states.pop(message.from_user.id, None)
+    await message.answer("🛠 Управление CASE LAB GIFTS\\nВыбери действие:", reply_markup=admin_tools_keyboard())
+
+
+@dp.callback_query(F.data.startswith("adm:"))
+async def admin_tools_callback(callback: CallbackQuery):
+    user_id = callback.from_user.id
+    if user_id not in ADMIN_IDS:
+        return await callback.answer("Нет доступа.", show_alert=True)
+    action = callback.data.split(":", 1)[1]
+    if action == "cancel":
+        admin_states.pop(user_id, None)
+        await callback.answer("Закрыто")
+        if callback.message:
+            await callback.message.edit_text("Управление закрыто.")
+        return
+    if action == "products":
+        async with _get_pool().acquire() as db:
+            rows = await db.fetch("SELECT id,title,price FROM products ORDER BY created_at DESC")
+        if not rows:
+            await callback.answer()
+            return await callback.message.answer("Каталог пуст. Сначала добавь товар через магазин, затем здесь можно загрузить к нему фото.")
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text=f"📷 {row['title'][:35]} · {row['price']} ₽", callback_data=f"adm:photo:{row['id']}")]
+            for row in rows[:30]
+        ] + [[InlineKeyboardButton(text="↩ Назад", callback_data="adm:home")]])
+        await callback.answer()
+        return await callback.message.answer("Выбери товар, к которому добавить фотографию:", reply_markup=keyboard)
+    if action.startswith("photo:"):
+        product_id = action.split(":", 1)[1]
+        admin_states[user_id] = {"step": "product_photo", "product_id": product_id}
+        await callback.answer()
+        return await callback.message.answer("Отправь фотографию этого товара сюда обычным фото (не файлом). До 6 фотографий на товар.")
+    if action == "promos":
+        async with _get_pool().acquire() as db:
+            rows = await db.fetch("SELECT code,discount_percent,discount_amount,used_count,active FROM promo_codes ORDER BY created_at DESC")
+        lines = ["🎟 Промокоды:"]
+        buttons = []
+        for row in rows:
+            discount = f"{row['discount_percent']}%" if row["discount_percent"] else f"{row['discount_amount']} ₽"
+            lines.append(f"{'🟢' if row['active'] else '⚪'} {row['code']} · {discount} · использован {row['used_count']} раз")
+            if row["active"]:
+                buttons.append([InlineKeyboardButton(text=f"Отключить {row['code']}", callback_data=f"adm:disable:{row['code']}")])
+        buttons.append([InlineKeyboardButton(text="➕ Создать промокод", callback_data="adm:addpromo")])
+        buttons.append([InlineKeyboardButton(text="↩ Назад", callback_data="adm:home")])
+        await callback.answer()
+        return await callback.message.answer("\\n".join(lines) if rows else "Промокодов пока нет.", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+    if action == "home":
+        admin_states.pop(user_id, None)
+        await callback.answer()
+        return await callback.message.answer("🛠 Управление магазином:", reply_markup=admin_tools_keyboard())
+    if action == "addpromo":
+        admin_states[user_id] = {"step": "promo_code"}
+        await callback.answer()
+        return await callback.message.answer("Введи название промокода, например GIFT10.")
+    if action in {"type_percent", "type_amount"}:
+        state = admin_states.get(user_id)
+        if not state or state.get("step") != "promo_type":
+            return await callback.answer("Начни создание промокода заново.", show_alert=True)
+        state["discount_type"] = "percent" if action == "type_percent" else "amount"
+        state["step"] = "promo_discount"
+        await callback.answer()
+        return await callback.message.answer("Введи размер скидки числом (без знака % или ₽).")
+    if action.startswith("disable:"):
+        code = action.split(":", 1)[1].upper()
+        async with _get_pool().acquire() as db:
+            await db.execute("UPDATE promo_codes SET active=FALSE WHERE code=$1", code)
+        await callback.answer(f"{code} отключён")
+        return await callback.message.answer(f"Промокод {code} отключён.")
+
+
+@dp.message(F.photo)
+async def admin_product_photo(message: Message):
+    user_id = message.from_user.id
+    state = admin_states.get(user_id)
+    if user_id not in ADMIN_IDS or not state or state.get("step") != "product_photo":
+        return
+    try:
+        photo = message.photo[-1]
+        buffer = io.BytesIO()
+        await bot.download(photo.file_id, destination=buffer)
+        raw = buffer.getvalue()
+        if not raw or len(raw) > 800_000:
+            return await message.answer("Фото слишком большое. Отправь изображение до 800 КБ.")
+        image_data = "data:image/jpeg;base64," + base64.b64encode(raw).decode("ascii")
+        async with _get_pool().acquire() as db:
+            row = await db.fetchrow("SELECT images FROM products WHERE id=$1", state["product_id"])
+            if not row:
+                admin_states.pop(user_id, None)
+                return await message.answer("Товар не найден. Обнови список товаров.")
+            images = row["images"] if isinstance(row["images"], list) else json.loads(row["images"] or "[]")
+            if len(images) >= 6:
+                admin_states.pop(user_id, None)
+                return await message.answer("У товара уже есть 6 фотографий. Удали одну в админ-панели, чтобы заменить её.")
+            images.append(image_data)
+            await db.execute("UPDATE products SET images=$2::jsonb,updated_at=NOW() WHERE id=$1", state["product_id"], json.dumps(images))
+        admin_states.pop(user_id, None)
+        await message.answer("✅ Фотография добавлена к товару и сохранена в каталоге.")
+    except Exception:
+        logger.exception("Could not save product photo from Telegram")
+        await message.answer("Не удалось сохранить фото. Попробуй отправить JPG до 800 КБ.")
+
+
+@dp.message(F.text)
+async def admin_promo_text(message: Message):
+    user_id = message.from_user.id
+    state = admin_states.get(user_id)
+    if user_id not in ADMIN_IDS or not state:
+        return
+    value = (message.text or "").strip()
+    step = state.get("step")
+    if step == "promo_code":
+        code = value.upper()
+        if len(code) < 3 or len(code) > 32 or not all(c.isalnum() or c in "_-" for c in code):
+            return await message.answer("Код: от 3 до 32 символов, только буквы, цифры, дефис или подчёркивание.")
+        state["code"] = code
+        state["step"] = "promo_type"
+        return await message.answer("Какую скидку сделать?", reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="Процент, %", callback_data="adm:type_percent")],
+            [InlineKeyboardButton(text="Фиксированная, ₽", callback_data="adm:type_amount")],
+        ]))
+    if step == "promo_discount":
+        try:
+            discount = int(value)
+        except ValueError:
+            return await message.answer("Введи целое число.")
+        if discount < 1 or (state["discount_type"] == "percent" and discount > 100):
+            return await message.answer("Скидка должна быть от 1 до 100% или положительной суммой в рублях.")
+        state["discount_percent"] = discount if state["discount_type"] == "percent" else 0
+        state["discount_amount"] = discount if state["discount_type"] == "amount" else 0
+        state["step"] = "promo_min"
+        return await message.answer("Минимальная сумма заказа в рублях? Введи 0, если ограничение не нужно.")
+    if step == "promo_min":
+        try:
+            minimum = int(value)
+            if minimum < 0: raise ValueError()
+        except ValueError:
+            return await message.answer("Введи сумму 0 или больше.")
+        state["min_total"] = minimum
+        state["step"] = "promo_max"
+        return await message.answer("Максимум применений? Введи число или 0 без ограничения.")
+    if step == "promo_max":
+        try:
+            maximum = int(value)
+            if maximum < 0: raise ValueError()
+        except ValueError:
+            return await message.answer("Введи число 0 или больше.")
+        async with _get_pool().acquire() as db:
+            await db.execute("""
+                INSERT INTO promo_codes(code,discount_percent,discount_amount,min_total,max_uses,active)
+                VALUES($1,$2,$3,$4,$5,TRUE)
+                ON CONFLICT(code) DO UPDATE SET discount_percent=EXCLUDED.discount_percent,
+                discount_amount=EXCLUDED.discount_amount,min_total=EXCLUDED.min_total,
+                max_uses=EXCLUDED.max_uses,active=TRUE
+            """, state["code"], state["discount_percent"], state["discount_amount"],
+                 state["min_total"], maximum or None)
+        code = state["code"]
+        admin_states.pop(user_id, None)
+        return await message.answer(f"✅ Промокод {code} создан и активирован.")
+
+
 
 
 @dp.message(CommandStart())
