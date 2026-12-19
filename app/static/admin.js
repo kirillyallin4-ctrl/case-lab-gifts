@@ -112,11 +112,11 @@ async function loadProducts(){
     productsCache.forEach(product=>{
       const card=document.createElement('div');card.className='admin-product-row';
       if(product.images&&product.images[0]){const img=document.createElement('img');img.src=product.images[0];img.alt='Фото товара';card.append(img);}
-      const title=document.createElement('b');title.textContent=product.title+' · '+Number(product.price).toLocaleString('ru-RU')+' ₽'+(product.active?'':' · скрыт');
+      const title=document.createElement('b');title.textContent=product.title+' · '+Number(product.price).toLocaleString('ru-RU')+' ₽ · остаток: '+Number(product.stock??9999)+(product.active?'':' · скрыт');
       const edit=document.createElement('button');edit.className='add';edit.textContent='Изменить';
       edit.addEventListener('click',()=>{
         byId('product-id').value=product.id;byId('product-title').value=product.title;byId('product-description').value=product.description||'';
-        byId('product-details').value=product.details||'';byId('product-price').value=product.price;editingImages=product.images||[];
+        byId('product-details').value=product.details||'';byId('product-price').value=product.price;byId('product-stock').value=product.stock??9999;editingImages=product.images||[];
         byId('product-active').checked=Boolean(product.active);byId('product-form-title').textContent='Редактирование товара';
         renderImagePreviews();window.scrollTo({top:byId('product-form').offsetTop-20,behavior:'smooth'});
       });
@@ -146,7 +146,7 @@ byId('save-product').addEventListener('click',async()=>{
     const data={
       id:byId('product-id').value||null,title:byId('product-title').value.trim(),
       description:byId('product-description').value.trim(),details:byId('product-details').value.trim(),
-      price:Number(byId('product-price').value),images:editingImages,active:byId('product-active').checked
+      price:Number(byId('product-price').value),stock:Number(byId('product-stock').value),images:editingImages,active:byId('product-active').checked
     };
     await api('/api/admin/products',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     message('product-result','Товар сохранён.');resetProductForm();await loadProducts();
