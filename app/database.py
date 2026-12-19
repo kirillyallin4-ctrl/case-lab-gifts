@@ -79,12 +79,16 @@ async def create_order(name, phone, items, total, fulfillment, address, telegram
                RETURNING id, customer_name, phone, items, total, fulfillment, address, status, created_at, telegram_user_id""",
             name, phone, items, total, fulfillment, address, telegram_user_id, request_id
         )
+        created = row is not None
         if row is None and request_id:
             row = await db.fetchrow(
                 "SELECT id, customer_name, phone, items, total, fulfillment, address, status, created_at, telegram_user_id FROM orders WHERE request_id=$1",
                 request_id,
             )
-    return dict(row)
+    result = dict(row) if row else None
+    if result is not None:
+        result["_created"] = created
+    return result
 
 
 async def get_orders(limit=100):
