@@ -18,10 +18,11 @@ def validate_init_data(init_data: str, bot_token: str) -> bool:
             f"{key}={value}" for key, value in sorted(data.items())
         )
 
-        # Telegram: secret_key = HMAC_SHA256(key=bot_token, message="WebAppData")
+        # Telegram's WebAppData scheme uses the constant as the HMAC key
+        # and the bot token as the message.
         secret_key = hmac.new(
-            key=bot_token.encode("utf-8"),
-            msg=b"WebAppData",
+            key=b"WebAppData",
+            msg=bot_token.encode("utf-8"),
             digestmod=hashlib.sha256,
         ).digest()
 
