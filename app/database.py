@@ -85,3 +85,35 @@ async def get_orders(limit=100):
 async def set_status(order_id, status):
     async with _get_pool().acquire() as db:
         await db.execute("UPDATE orders SET status=$1 WHERE id=$2", status, order_id)
+
+
+# A PostgreSQL session-level advisory lock guarantees one Telegram poller,
+# even while Render briefly overlaps old and new deployments.
+BOT_POLLING_LOCK_KEY = 731904221
+
+
+async def acquire_bot_polling_lock():
+    dsn, ssl = _database_connection_options()
+    connection = await asyncpg.connect(dsn=dsn, ssl=ssl, timeout=15)
+    try:
+        acquired = await connection.fetchval(
+            "SELECT pg_try_advisory_lock($1)", BOT_POLLING_LOCK_KEY
+        )
+        if not acquired:
+            await connection.close()
+            return None
+        return connection
+    except Exception:
+        await connection.close()
+        raise
+
+
+async def release_bot_polling_lock(connection):
+    if connection is None or connection.is_closed():
+        return
+    try:
+        await connection.execute(
+            "SELECT pg_advisory_unlock($1)", BOT_POLLING_LOCK_KEY
+        )
+    finally:
+        await connection.close()
