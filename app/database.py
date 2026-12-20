@@ -131,7 +131,11 @@ async def get_order_stats():
             SELECT COUNT(*)::INT AS orders_count,
                    COALESCE(SUM(total) FILTER (WHERE status <> 'Отменён'), 0)::BIGINT AS revenue,
                    COUNT(*) FILTER (WHERE status='Новый')::INT AS new_orders,
-                   COUNT(DISTINCT telegram_user_id) FILTER (WHERE telegram_user_id IS NOT NULL)::INT AS customers
+                   COUNT(DISTINCT telegram_user_id) FILTER (WHERE telegram_user_id IS NOT NULL)::INT AS customers,
+                   COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days' AND status <> 'Отменён')::INT AS orders_7d,
+                   COALESCE(SUM(total) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days' AND status <> 'Отменён'),0)::BIGINT AS revenue_7d,
+                   COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '30 days' AND status <> 'Отменён')::INT AS orders_30d,
+                   COALESCE(SUM(total) FILTER (WHERE created_at >= NOW() - INTERVAL '30 days' AND status <> 'Отменён'),0)::BIGINT AS revenue_30d
             FROM orders
         """)
     return dict(row)
