@@ -164,11 +164,30 @@ function renderProducts() {
     info.append(title,desc,details,stock,bottom); card.append(info); root.append(card);
   });
 }
+function productThumb(product){
+  const wrap=document.createElement('div');wrap.className='mini-product-thumb';
+  const src=Array.isArray(product.images)&&product.images.length?product.images[0]:'';
+  if(src){const img=document.createElement('img');img.src=src;img.alt=product.title;img.loading='lazy';wrap.append(img);}
+  else{wrap.textContent='CL';}
+  return wrap;
+}
 function renderFavorites(){
   const root=byId('favorite-items');if(!root)return;root.replaceChildren();
   const saved=products.filter(p=>favoriteIds.has(String(p.id)));
   if(!saved.length){root.textContent='Пока ничего не сохранено. Нажмите ♡ у понравившегося товара.';return;}
-  saved.forEach(p=>{const row=document.createElement('div');row.className='cart-line';const name=document.createElement('span');name.textContent=p.title+' · '+money(p.price);const remove=document.createElement('button');remove.type='button';remove.textContent='Убрать';remove.addEventListener('click',()=>{favoriteIds.delete(String(p.id));localStorage.setItem('caseLabFavorites',JSON.stringify([...favoriteIds]));renderProducts();renderFavorites();});row.append(name,remove);root.append(row);});
+  saved.forEach(p=>{
+    const row=document.createElement('div');row.className='favorite-row';
+    const thumb=productThumb(p);
+    const info=document.createElement('div');info.className='favorite-info';
+    const name=document.createElement('span');name.textContent=p.title;
+    const price=document.createElement('b');price.textContent=money(p.price);
+    info.append(name,price);
+    const actions=document.createElement('div');actions.className='favorite-actions';
+    const heart=document.createElement('span');heart.className='favorite-heart';heart.textContent='♥';
+    const remove=document.createElement('button');remove.type='button';remove.textContent='Убрать';
+    remove.addEventListener('click',()=>{favoriteIds.delete(String(p.id));localStorage.setItem('caseLabFavorites',JSON.stringify([...favoriteIds]));renderProducts();renderFavorites();});
+    actions.append(heart,remove);row.append(thumb,info,actions);root.append(row);
+  });
 }
 async function saveAbandonedCartSnapshot(){
   const initData=await telegramInitData(2500);if(!initData)return;
@@ -190,7 +209,9 @@ function renderCart() {
       const product=products.find(item=>item.id===id); if(!product) return;
       count+=qty;
       const line=document.createElement('div'); line.className='cart-line';
-      const name=document.createElement('span'); name.textContent=product.title+' × '+qty;
+      const item=document.createElement('div');item.className='cart-item-main';
+      item.append(productThumb(product));
+      const name=document.createElement('span'); name.textContent=product.title+' × '+qty;item.append(name);
       const right=document.createElement('div');right.className='cart-line-controls';
       const price=document.createElement('b'); price.textContent=money(product.price*qty);
       const controls=document.createElement('div');controls.className='quantity-controls';
@@ -200,7 +221,7 @@ function renderCart() {
       const add=document.createElement('button');add.type='button';add.textContent='+';add.setAttribute('aria-label','Увеличить количество '+product.title);
       add.disabled=qty>=Number(product.stock??9999);
       add.addEventListener('click',()=>{if((cart[id]||0)>=Number(product.stock??9999)){showNotice('Больше нет в наличии.',true);return;}cart[id]=(cart[id]||0)+1;promo=null;byId('promo-result').textContent='';renderCart();});
-      controls.append(remove,quantity,add);right.append(price,controls);line.append(name,right);root.append(line);
+      controls.append(remove,quantity,add);right.append(price,controls);line.append(item,right);root.append(line);
     });
   }
   byId('cart-count').textContent=String(count);
