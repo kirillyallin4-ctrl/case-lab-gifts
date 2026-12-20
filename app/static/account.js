@@ -83,6 +83,21 @@ function renderOrders(orders){
     const payment=document.createElement('p');payment.textContent='Оплата: '+(order.payment_status==='paid'?'получена':(order.payment_status==='pending'?'ожидается':(order.payment_status||'по договорённости')));
     const date=document.createElement('small');date.textContent=order.created_at?'Создан: '+new Date(order.created_at).toLocaleString('ru-RU'):'';
     card.append(meta,items,total,fulfillment,payment,date);
+    if(order.status!=='Отменён'){
+      const repeat=document.createElement('button');repeat.type='button';repeat.className='add repeat-order-button';repeat.textContent='Повторить заказ';
+      repeat.addEventListener('click',()=>{
+        const basket=Object.create(null);
+        reviewProducts.forEach(product=>{
+          const match=String(order.items||'').match(new RegExp(product.title.replace(/[.*+?^${}()|[\]\\]/g,'\\    card.append(meta,items,total,fulfillment,payment,date);
+    if(order.status==='Передан клиенту'){')+'\\s*×\\s*(\\d+)'));
+          if(match)basket[String(product.id)]=Math.min(20,Number(match[1])||1);
+        });
+        if(!Object.keys(basket).length){window.alert('Не удалось восстановить состав заказа.');return;}
+        try{localStorage.setItem('caseLabRepeatCart',JSON.stringify(basket));window.location.href='/';}
+        catch(_){window.alert('Не удалось подготовить повторный заказ.');}
+      });
+      card.append(repeat);
+    }
     if(order.status==='Передан клиенту'){
       const purchased=reviewProducts.filter(product=>String(order.items||'').includes(product.title+' × '));
       if(purchased.length){
