@@ -87,10 +87,14 @@ function renderOrders(orders){
       const repeat=document.createElement('button');repeat.type='button';repeat.className='add repeat-order-button';repeat.textContent='Повторить заказ';
       repeat.addEventListener('click',()=>{
         const basket=Object.create(null);
+        const orderText=String(order.items||'');
         reviewProducts.forEach(product=>{
-          const match=String(order.items||'').match(new RegExp(product.title.replace(/[.*+?^${}()|[\]\\]/g,'\\    card.append(meta,items,total,fulfillment,payment,date);
-    if(order.status==='Передан клиенту'){')+'\\s*×\\s*(\\d+)'));
-          if(match)basket[String(product.id)]=Math.min(20,Number(match[1])||1);
+          const marker=product.title+' × ';
+          const index=orderText.indexOf(marker);
+          if(index<0)return;
+          const raw=orderText.slice(index+marker.length);
+          const quantity=parseInt(raw,10);
+          if(Number.isFinite(quantity)&&quantity>0)basket[String(product.id)]=Math.min(20,quantity);
         });
         if(!Object.keys(basket).length){window.alert('Не удалось восстановить состав заказа.');return;}
         try{localStorage.setItem('caseLabRepeatCart',JSON.stringify(basket));window.location.href='/';}
