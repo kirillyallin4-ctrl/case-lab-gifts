@@ -17,8 +17,24 @@ async function api(path,options={}) {
 }
 function message(id,text,error=false){byId(id).textContent=text;byId(id).classList.toggle('error',Boolean(error));}
 async function loadStats(){
-  const d=await api('/api/admin/stats');
-  byId('stats').textContent='Заказов: '+d.orders_count+' · Выручка без отменённых: '+Number(d.revenue).toLocaleString('ru-RU')+' ₽ · Новых: '+d.new_orders+' · Клиентов: '+d.customers;
+  const data=await api('/api/admin/stats');
+  const root=byId('stats');root.replaceChildren();root.classList.add('stats-grid');
+  const metrics=[
+    ['Выручка за 7 дней',Number(data.revenue_7d||0).toLocaleString('ru-RU')+' ₽'],
+    ['Заказы за 7 дней',String(data.orders_7d||0)],
+    ['Выручка за 30 дней',Number(data.revenue_30d||0).toLocaleString('ru-RU')+' ₽'],
+    ['Заказы за 30 дней',String(data.orders_30d||0)],
+    ['Всего заказов',String(data.orders_count||0)],
+    ['Новые заказы',String(data.new_orders||0)],
+    ['Клиенты',String(data.customers||0)],
+    ['Общая выручка',Number(data.revenue||0).toLocaleString('ru-RU')+' ₽']
+  ];
+  metrics.forEach(([label,value])=>{
+    const card=document.createElement('article');card.className='stats-card';
+    const name=document.createElement('small');name.textContent=label;
+    const amount=document.createElement('b');amount.textContent=value;
+    card.append(name,amount);root.append(card);
+  });
 }
 function field(label,value,type='text'){
   const wrap=document.createElement('label');wrap.className='admin-field';wrap.textContent=label;
