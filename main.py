@@ -787,7 +787,9 @@ async def lifespan(app: FastAPI):
             await bot.set_my_commands(
                 [
                     BotCommand(command="start", description="Открыть главное меню"),
-                    BotCommand(command="help", description="Помощь покупателю"),
+                    BotCommand(command="help", description="Центр помощи покупателю"),
+                    BotCommand(command="myorders", description="Мои последние заказы"),
+                    BotCommand(command="support", description="Связаться с продавцом"),
                     BotCommand(command="orders", description="Заказы администратора"),
                 ]
             )
