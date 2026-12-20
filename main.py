@@ -104,9 +104,10 @@ def main_menu(user_id: int) -> ReplyKeyboardMarkup:
         ])
     rows.extend([
         [
+            KeyboardButton(text="📦 Мои заказы"),
             KeyboardButton(text="📩 Связаться с продавцом"),
-            KeyboardButton(text="ℹ️ Помощь"),
         ],
+        [KeyboardButton(text="ℹ️ Помощь")],
     ])
 
     return ReplyKeyboardMarkup(
@@ -153,6 +154,34 @@ async def open_account(message: Message):
                 )
             ]]
         ),
+    )
+
+
+@dp.message(Command("myorders"))
+@dp.message(F.text == "📦 Мои заказы")
+async def customer_my_orders(message: Message):
+    orders = await get_customer_orders(message.from_user.id, 10)
+    if not orders:
+        return await message.answer(
+            "📦 У тебя пока нет заказов. Когда оформишь покупку, она появится здесь.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="🛍 Открыть магазин", web_app=WebAppInfo(url=STORE_URL))
+            ]]),
+        )
+    lines = ["📦 ТВОИ ПОСЛЕДНИЕ ЗАКАЗЫ", ""]
+    for order in orders:
+        payment = "Оплачено" if order.get("payment_status") == "paid" else "Ожидает оплаты"
+        lines.append(
+            f"Заказ #{order['id']} · {order.get('status') or 'Статус уточняется'}\\n"
+            f"{order.get('total', 0)} ₽ · {payment}"
+        )
+        lines.append("")
+    await message.answer(
+        "\\n".join(lines).strip(),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="📋 Подробности и история", web_app=WebAppInfo(url=STORE_URL + "/account"))],
+            [InlineKeyboardButton(text="🛍 Вернуться в магазин", web_app=WebAppInfo(url=STORE_URL))],
+        ]),
     )
 
 
@@ -496,6 +525,37 @@ async def start(message: Message):
     )
 
 
+@dp.callback_query(F.data == "customer:orders")
+async def customer_orders_callback(callback: CallbackQuery):
+    orders = await get_customer_orders(callback.from_user.id, 10)
+    await callback.answer()
+    if not orders:
+        return await callback.message.answer(
+            "📦 Заказов пока нет.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="🛍 Открыть магазин", web_app=WebAppInfo(url=STORE_URL))
+            ]]),
+        )
+    lines = ["📦 ТВОИ ПОСЛЕДНИЕ ЗАКАЗЫ", ""]
+    for order in orders:
+        payment = "Оплачено" if order.get("payment_status") == "paid" else "Ожидает оплаты"
+        lines.append(f"Заказ #{order['id']} · {order.get('status') or 'Статус уточняется'}\\n{order.get('total', 0)} ₽ · {payment}")
+        lines.append("")
+    await callback.message.answer(
+        "\\n".join(lines).strip(),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="📋 Подробная история", web_app=WebAppInfo(url=STORE_URL + "/account"))
+        ]]),
+    )
+
+
+@dp.callback_query(F.data == "customer:support")
+async def customer_support_callback(callback: CallbackQuery):
+    support_waiting.add(callback.from_user.id)
+    await callback.answer()
+    await callback.message.answer("💬 Напиши одним сообщением, что случилось. Передам обращение продавцу.")
+
+
 @dp.message(Command("subscribe"))
 async def subscribe_cmd(message: Message):
     await set_customer_subscription(message.from_user.id, True)
@@ -520,15 +580,15 @@ async def support_cmd(message: Message):
 @dp.message(F.text == "ℹ️ Помощь")
 async def help_cmd(message: Message):
     await message.answer(
-        "🛍 Нажми «Открыть магазин», выбери товары и добавь их в корзину. "
-        "Затем заполни имя, телефон и способ получения. После отправки заказа "
-        "администратор свяжется с тобой для подтверждения.\n\n"
-        "Если кнопка магазина не открывается, обнови Telegram и снова нажми /start.",
-        reply_markup=main_menu(message.from_user.id),
-    )
-    await message.answer(
-        "Открыть магазин внутри Telegram:",
-        reply_markup=store_inline_keyboard(),
+        "ℹ️ ЦЕНТР ПОМОЩИ CASE LAB GIFTS\\n\\n"
+        "Здесь можно разобраться с заказом, оплатой и получением подарка. "
+        "Открой справочник или напиши продавцу напрямую.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="📖 Открыть центр помощи", web_app=WebAppInfo(url=STORE_URL + "/help"))],
+            [InlineKeyboardButton(text="📦 Мои заказы", callback_data="customer:orders")],
+            [InlineKeyboardButton(text="💬 Написать продавцу", callback_data="customer:support")],
+            [InlineKeyboardButton(text="🛍 Открыть магазин", web_app=WebAppInfo(url=STORE_URL))],
+        ]),
     )
 
 
@@ -806,6 +866,11 @@ async def account_page():
 @app.get("/admin")
 async def admin_page():
     return FileResponse("app/static/admin.html")
+
+
+@app.get("/help")
+async def help_page():
+    return FileResponse("app/static/help.html")
 
 
 @app.get("/health")
