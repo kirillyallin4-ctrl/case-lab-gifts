@@ -546,3 +546,19 @@ body{background:radial-gradient(ellipse at 50% -10%,#321653 0,transparent 36%),#
 .stats-card small{color:#aebbd0;font-size:10px;letter-spacing:.4px}
 .stats-card b{color:var(--lime);font-size:clamp(16px,4vw,22px);overflow-wrap:anywhere}
 @media(min-width:650px){.stats-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+
+/* Help centre: premium, readable and thumb-friendly */
+.help-page{max-width:760px;margin:auto;padding:18px 16px calc(34px + env(safe-area-inset-bottom))}
+.help-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.help-brand{display:flex;align-items:center;gap:11px}.help-brand .logo{border:2px solid var(--lime);color:var(--lime);background:#20291b}
+.help-back{color:var(--lime);text-decoration:none;border:1px solid #d8ff1866;border-radius:12px;padding:9px 12px;font-size:12px;font-weight:800}
+.help-hero{padding:24px;border:1px solid #d8ff1870;border-radius:24px;background:radial-gradient(circle at 90% 10%,#d8ff1820,transparent 35%),linear-gradient(135deg,#29351d,#17202a 60%,#111722);box-shadow:0 14px 34px #0007}
+.help-hero .eyebrow{color:var(--lime);font-size:10px;font-weight:950;letter-spacing:2px}.help-hero h2{font-size:clamp(29px,7vw,42px);line-height:1.04;margin:12px 0}.help-hero p{color:#c0cbd9;font-size:13px;max-width:470px}
+.help-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 24px}
+.help-action{display:flex;align-items:center;gap:11px;padding:14px;border:1px solid #3b465b;border-radius:16px;background:linear-gradient(145deg,#202838,#121722);color:#f5f7fb;text-decoration:none;font-size:12px;font-weight:850}
+.help-action b{display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:12px;background:#28351b;color:var(--lime);font-size:18px}
+.help-section-title{display:flex;justify-content:space-between;align-items:end;gap:10px;margin:22px 2px 12px}.help-section-title h2{font-size:21px;margin:0}.help-section-title span{font-size:9px;color:var(--lime);letter-spacing:1.4px;font-weight:900}
+.help-faq{display:grid;gap:9px}.help-faq details{border:1px solid #3b465b;border-radius:15px;background:linear-gradient(145deg,#202838,#121722);overflow:hidden}.help-faq summary{list-style:none;cursor:pointer;padding:16px 42px 16px 15px;position:relative;font-size:13px;font-weight:850}.help-faq summary::-webkit-details-marker{display:none}.help-faq summary:after{content:'+';position:absolute;right:16px;top:11px;color:var(--lime);font-size:22px}.help-faq details[open] summary:after{content:'−'}.help-faq details p{margin:0;padding:0 15px 16px;color:#aebbd0;font-size:12px;line-height:1.65}
+.help-contact{margin-top:20px;padding:19px;border:1px solid #19d8ec66;border-radius:18px;background:linear-gradient(135deg,#12303a,#121b29)}.help-contact h3{margin:0 0 6px;font-size:18px}.help-contact p{color:#b7c8d2;font-size:12px}.help-contact a{display:inline-flex;margin-top:8px;padding:12px 15px;border-radius:12px;background:var(--lime);color:#111708;text-decoration:none;font-size:12px;font-weight:950}
+@media(max-width:390px){.help-actions{grid-template-columns:1fr}.help-hero{padding:20px}.help-page{padding-left:12px;padding-right:12px}}
