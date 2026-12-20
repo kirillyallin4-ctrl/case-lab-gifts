@@ -137,8 +137,8 @@ function renderProducts() {
     const details=document.createElement('p'); details.className='product-details'; details.textContent=product.details||'';
     const bottom=document.createElement('div'); bottom.className='price-row';
     const price=document.createElement('span'); price.className='price'; price.textContent=money(product.price);
-    const favorite=document.createElement('button');favorite.type='button';favorite.className='add';favorite.textContent=favoriteIds.has(String(product.id))?'♥ В избранном':'♡ В избранное';
-    favorite.addEventListener('click',()=>{const id=String(product.id);if(favoriteIds.has(id))favoriteIds.delete(id);else favoriteIds.add(id);localStorage.setItem('caseLabFavorites',JSON.stringify([...favoriteIds]));favorite.textContent=favoriteIds.has(id)?'♥ В избранном':'♡ В избранное';renderFavorites();});
+    const favorite=document.createElement('button');favorite.type='button';favorite.className='add favorite-toggle';favorite.textContent=favoriteIds.has(String(product.id))?'♥':'♡';favorite.setAttribute('aria-label',favoriteIds.has(String(product.id))?'Убрать из избранного':'Добавить в избранное');favorite.title=favoriteIds.has(String(product.id))?'В избранном':'В избранное';
+    favorite.addEventListener('click',()=>{const id=String(product.id);if(favoriteIds.has(id))favoriteIds.delete(id);else favoriteIds.add(id);localStorage.setItem('caseLabFavorites',JSON.stringify([...favoriteIds]));favorite.textContent=favoriteIds.has(id)?'♥':'♡';favorite.setAttribute('aria-label',favoriteIds.has(id)?'Убрать из избранного':'Добавить в избранное');favorite.title=favoriteIds.has(id)?'В избранном':'В избранное';renderFavorites();});
     const stock=document.createElement('p');stock.className='product-details';stock.textContent=Number(product.stock??9999)>0?'В наличии: '+Number(product.stock??9999):'Нет в наличии';
     const add=document.createElement('button');
     add.type='button'; add.className='add'; add.dataset.add=String(product.id);
