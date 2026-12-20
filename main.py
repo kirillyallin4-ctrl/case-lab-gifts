@@ -172,12 +172,12 @@ async def customer_my_orders(message: Message):
     for order in orders:
         payment = "Оплачено" if order.get("payment_status") == "paid" else "Ожидает оплаты"
         lines.append(
-            f"Заказ #{order['id']} · {order.get('status') or 'Статус уточняется'}\\n"
+            f"Заказ #{order['id']} · {order.get('status') or 'Статус уточняется'}\n"
             f"{order.get('total', 0)} ₽ · {payment}"
         )
         lines.append("")
     await message.answer(
-        "\\n".join(lines).strip(),
+        "\n".join(lines).strip(),
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="📋 Подробности и история", web_app=WebAppInfo(url=STORE_URL + "/account"))],
             [InlineKeyboardButton(text="🛍 Вернуться в магазин", web_app=WebAppInfo(url=STORE_URL))],
@@ -264,7 +264,7 @@ async def admin_tools(message: Message):
     if message.from_user.id not in ADMIN_IDS:
         return await message.answer("⛔ Нет доступа.")
     admin_states.pop(message.from_user.id, None)
-    await message.answer("🛠 Управление CASE LAB GIFTS\\nВыбери действие:", reply_markup=admin_tools_keyboard())
+    await message.answer("🛠 Управление CASE LAB GIFTS\nВыбери действие:", reply_markup=admin_tools_keyboard())
 
 
 @dp.callback_query(F.data.startswith("adm:"))
@@ -295,10 +295,10 @@ async def admin_tools_callback(callback: CallbackQuery):
         stats = await get_order_stats()
         await callback.answer()
         return await callback.message.answer(
-            "📊 Статистика CASE LAB GIFTS\\n"
-            f"Заказов: {stats['orders_count']}\\n"
-            f"Выручка (без отменённых): {stats['revenue']} ₽\\n"
-            f"Новых заказов: {stats['new_orders']}\\n"
+            "📊 Статистика CASE LAB GIFTS\n"
+            f"Заказов: {stats['orders_count']}\n"
+            f"Выручка (без отменённых): {stats['revenue']} ₽\n"
+            f"Новых заказов: {stats['new_orders']}\n"
             f"Клиентов: {stats['customers']}",
             reply_markup=admin_tools_keyboard(),
         )
@@ -323,7 +323,7 @@ async def admin_tools_callback(callback: CallbackQuery):
                 failed += 1
                 logger.exception("Telegram broadcast failed for customer %s", customer_id)
         return await callback.message.answer(
-            f"📣 Рассылка завершена.\\nОтправлено: {sent}\\nНе доставлено: {failed}",
+            f"📣 Рассылка завершена.\nОтправлено: {sent}\nНе доставлено: {failed}",
             reply_markup=admin_tools_keyboard(),
         )
     if action == "broadcast_cancel":
@@ -360,7 +360,7 @@ async def admin_tools_callback(callback: CallbackQuery):
         buttons.append([InlineKeyboardButton(text="➕ Создать промокод", callback_data="adm:addpromo")])
         buttons.append([InlineKeyboardButton(text="↩ Назад", callback_data="adm:home")])
         await callback.answer()
-        return await callback.message.answer("\\n".join(lines) if rows else "Промокодов пока нет.", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+        return await callback.message.answer("\n".join(lines) if rows else "Промокодов пока нет.", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
     if action == "home":
         admin_states.pop(user_id, None)
         await callback.answer()
@@ -431,7 +431,7 @@ async def admin_promo_text(message: Message):
         state["message"] = value
         state["step"] = "broadcast_confirm"
         return await message.answer(
-            "Предпросмотр рассылки:\\n\\n" + value + "\\n\\nОтправить подписанным клиентам?",
+            "Предпросмотр рассылки:\n\n" + value + "\n\nОтправить подписанным клиентам?",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="✅ Отправить", callback_data="adm:broadcast_send")],
                 [InlineKeyboardButton(text="❌ Отмена", callback_data="adm:broadcast_cancel")],
@@ -539,10 +539,10 @@ async def customer_orders_callback(callback: CallbackQuery):
     lines = ["📦 ТВОИ ПОСЛЕДНИЕ ЗАКАЗЫ", ""]
     for order in orders:
         payment = "Оплачено" if order.get("payment_status") == "paid" else "Ожидает оплаты"
-        lines.append(f"Заказ #{order['id']} · {order.get('status') or 'Статус уточняется'}\\n{order.get('total', 0)} ₽ · {payment}")
+        lines.append(f"Заказ #{order['id']} · {order.get('status') or 'Статус уточняется'}\n{order.get('total', 0)} ₽ · {payment}")
         lines.append("")
     await callback.message.answer(
-        "\\n".join(lines).strip(),
+        "\n".join(lines).strip(),
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(text="📋 Подробная история", web_app=WebAppInfo(url=STORE_URL + "/account"))
         ]]),
@@ -580,7 +580,7 @@ async def support_cmd(message: Message):
 @dp.message(F.text == "ℹ️ Помощь")
 async def help_cmd(message: Message):
     await message.answer(
-        "ℹ️ ЦЕНТР ПОМОЩИ CASE LAB GIFTS\\n\\n"
+        "ℹ️ ЦЕНТР ПОМОЩИ CASE LAB GIFTS\n\n"
         "Здесь можно разобраться с заказом, оплатой и получением подарка. "
         "Открой справочник или напиши продавцу напрямую.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
