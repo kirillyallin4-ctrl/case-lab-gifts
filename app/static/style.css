@@ -169,3 +169,23 @@ textarea{min-height:82px}
 .store-bottom-nav .nav-ico{font-size:22px}
 @media(max-width:370px){.product{padding:8px 8px 11px}.product-gallery{height:105px}.product .favorite-toggle{top:14px;right:14px;width:34px;height:34px;min-height:34px}.product h3{font-size:12px;margin-right:37px}.product .price-row .add{font-size:11px}}
 @media(min-width:700px){.product-gallery{height:190px}.product .favorite-toggle{top:17px;right:17px}}
+
+
+/* Purple premium controls: consistent product actions on narrow Telegram webviews */
+:root{--lime:#b78aff;--cyan:#8b5cf6}
+.hero{border-color:#8b5cf688;background:radial-gradient(ellipse at 82% 42%,#9b5cff24,transparent 36%),linear-gradient(125deg,#24183b 0%,#17172b 52%,#0d131d 100%)}
+.hero-overline,.hero-live,.hero-stamp{color:#c9a7ff!important}
+.hero-live i{background:#b78aff;box-shadow:0 0 10px #b78aff}
+.hero-stamp{border-color:#b78aff88;box-shadow:0 0 0 8px #b78aff10,0 0 30px #9b5cff25}
+.section-kicker{color:#c5a1ff}
+.product .favorite-toggle{border-color:#a879ff;background:rgba(17,12,29,.92);color:#d8bfff}
+.product .favorite-toggle[aria-label^="Убрать"]{background:#9b5cff;color:#fff;border-color:#c5a1ff}
+.product .price{color:#d4b8ff}
+.product .price-row .add{border:1px solid #c5a1ff;background:linear-gradient(135deg,#a855f7,#6d28d9);color:#fff;box-shadow:0 5px 16px #8b5cf644}
+.product .price-row .add:disabled{border-color:#536071;background:#303a49;color:#aab5c5;box-shadow:none}
+.store-bottom-nav a:active,.store-bottom-nav a:focus-visible{border-color:#b78aff;background:#302047;color:#e3ceff}
+.store-bottom-nav a:active .nav-ico,.store-bottom-nav a:focus-visible .nav-ico{background:#8b5cf633}
+.primary{border-color:#c5a1ff;background:linear-gradient(135deg,#a855f7,#6d28d9);color:#fff;box-shadow:0 5px 16px #8b5cf633}
+.header-account-link{border-color:#9b5cff;background:#25183a;color:#d9c2ff}
+.support-link{border-color:#9b5cff;color:#d9c2ff}
+@media(max-width:420px){.product .price-row{gap:8px}.product .price-row .add{min-height:44px}}
