@@ -225,6 +225,7 @@ function renderCart() {
     });
   }
   byId('cart-count').textContent=String(count);
+  const navCartCount=byId('nav-cart-count');if(navCartCount)navCartCount.textContent=String(count);
   const subtotal=getSubtotal();
   const loyaltyDiscount=loyalty.qualified?Math.floor(subtotal*loyalty.discount_percent/100):0;
   const discount=Math.min(subtotal,(promo?promo.discount:0)+loyaltyDiscount);
