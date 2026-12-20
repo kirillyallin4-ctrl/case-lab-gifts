@@ -107,6 +107,34 @@ function createPhotoGallery(images,title) {
   }
   return gallery;
 }
+async function showProductDetails(product){
+  const dialog=byId('product-dialog');
+  if(!dialog)return;
+  const content=byId('product-dialog-content');content.replaceChildren();
+  const close=document.createElement('button');close.type='button';close.className='product-dialog-close';close.textContent='×';close.setAttribute('aria-label','Закрыть');close.addEventListener('click',()=>dialog.close());
+  const title=document.createElement('h2');title.textContent=product.title;
+  const gallery=document.createElement('div');gallery.className='product-dialog-gallery';
+  if(Array.isArray(product.images)&&product.images.length){
+    product.images.slice(0,6).forEach((src,index)=>{const img=document.createElement('img');img.src=src;img.alt=product.title+' · фото '+(index+1);img.loading='lazy';gallery.append(img);});
+  }else{const empty=document.createElement('div');empty.className='photo-placeholder';empty.textContent='Фотография товара будет добавлена продавцом';gallery.append(empty);}
+  const price=document.createElement('b');price.className='product-dialog-price';price.textContent=money(product.price);
+  const description=document.createElement('p');description.textContent=product.description||'Описание скоро появится.';
+  const details=document.createElement('p');details.className='product-dialog-details';details.textContent=product.details||'Подробности уточняйте у продавца.';
+  const stock=document.createElement('p');stock.className='product-dialog-stock';stock.textContent=Number(product.stock??9999)>0?'В наличии: '+Number(product.stock??9999):'Нет в наличии';
+  const reviewsTitle=document.createElement('h3');reviewsTitle.textContent='Отзывы покупателей';
+  const reviews=document.createElement('div');reviews.className='product-dialog-reviews';reviews.textContent='Загружаем отзывы…';
+  const add=document.createElement('button');add.type='button';add.className='primary';add.textContent='Добавить в корзину';add.disabled=Number(product.stock??9999)<=0;
+  add.addEventListener('click',()=>{const id=String(product.id),available=Number(product.stock??9999);if((cart[id]||0)>=available){showNotice('Доступно только '+available+' шт. этого товара.',true);return;}cart[id]=(cart[id]||0)+1;promo=null;byId('promo-result').textContent='';renderCart();add.textContent='Добавлено ✓';});
+  content.append(close,gallery,title,price,description,details,stock,reviewsTitle,reviews,add);
+  if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+  try{
+    const response=await fetch('/api/products/'+encodeURIComponent(product.id)+'/reviews',{cache:'no-store'});
+    const data=await response.json().catch(()=>({}));
+    reviews.replaceChildren();
+    if(!response.ok||!Array.isArray(data.reviews)||!data.reviews.length){reviews.textContent='Пока нет опубликованных отзывов.';return;}
+    data.reviews.forEach(review=>{const row=document.createElement('article');row.className='product-dialog-review';const stars=document.createElement('b');stars.textContent='★'.repeat(Number(review.rating||0));const text=document.createElement('p');text.textContent=review.text||'Покупатель оставил оценку без комментария.';row.append(stars,text);reviews.append(row);});
+  }catch(_){reviews.textContent='Не удалось загрузить отзывы.';}
+}
 function renderProducts() {
   const root=byId('products'); root.replaceChildren();
   const query=productSearch.trim().toLocaleLowerCase('ru-RU');
@@ -164,7 +192,8 @@ function renderProducts() {
     if(add.disabled)add.textContent='Нет в наличии';
     bottom.append(price,add);
     const info=document.createElement('div'); info.className='product-info';
-    info.append(title,desc,details,stock,bottom); card.append(info); root.append(card);
+    const more=document.createElement('button');more.type='button';more.className='product-more';more.textContent='Подробнее о товаре';more.addEventListener('click',()=>showProductDetails(product));
+    info.append(title,desc,details,stock,more,bottom); card.append(info); root.append(card);
   });
 }
 function productThumb(product){
