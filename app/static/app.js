@@ -30,6 +30,9 @@ let checkoutInProgress = false;
 let productSearch = '';
 let pendingRequestId = newRequestId();
 let cartSaveTimer=null;
+let repeatOrderCart=null;
+try{repeatOrderCart=JSON.parse(localStorage.getItem('caseLabRepeatCart')||'null');localStorage.removeItem('caseLabRepeatCart');}catch(_){repeatOrderCart=null;}
+
 
 function newRequestId() {
   return window.crypto && crypto.randomUUID
@@ -263,6 +266,16 @@ async function loadStore() {
     if(!catalog.ok || !config.ok) throw new Error('Сервер магазина временно недоступен');
     const productData=await catalog.json(); settings=await config.json();
     products=Array.isArray(productData.products)?productData.products:[];
+    if(repeatOrderCart&&typeof repeatOrderCart==='object'){
+      Object.entries(repeatOrderCart).forEach(([id,quantity])=>{
+        const product=products.find(item=>String(item.id)===String(id));
+        if(!product)return;
+        const max=Math.max(0,Number(product.stock??9999));
+        const count=Math.min(max,Math.max(0,Number(quantity)||0),20);
+        if(count>0)cart[String(id)]=count;
+      });
+      repeatOrderCart=null;
+    }
     // Показываем каталог сразу: загрузка персональной скидки не должна
     // задерживать отображение товаров, если Telegram долго отдаёт initData.
     renderProducts();
