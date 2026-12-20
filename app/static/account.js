@@ -136,6 +136,8 @@ async function loadOrders(){
     if(!profileResponse.ok)throw new Error(profile.detail||'Сервер отклонил авторизацию профиля (HTTP '+profileResponse.status+').');
     if(!ordersResponse.ok)throw new Error(data.detail||'Не удалось загрузить заказы (HTTP '+ordersResponse.status+').');
     renderProfile(profile);
+    const displayName=profile.customer_name||profile.first_name||(user&&user.first_name)||'';
+    byId('account-greeting').textContent='Здравствуйте'+(displayName?', '+displayName:'')+'! Здесь собраны ваши покупки и их статусы.';
     const catalogResponse=await fetch('/api/products',{cache:'no-store'});
     const catalog=await catalogResponse.json().catch(()=>({}));
     reviewProducts=Array.isArray(catalog.products)?catalog.products:[];
